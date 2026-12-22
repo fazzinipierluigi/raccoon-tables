@@ -14,11 +14,13 @@ High-performance TypeScript data grid with virtual scrolling, client-side and se
 - Server-side mode: all interactions via AJAX with debounced requests and AbortController cancellation
 - Cell range selection (click-drag)
 - Multi-column sort (Ctrl+click header)
-- 15 filter operators per column; boolean columns use a dropdown select automatically; foreign-key columns support a **lookup (dropdown) filter** loaded from a static array or AJAX endpoint
+- 15 filter operators per column; boolean columns use a dropdown select automatically; foreign-key columns support a **lookup (dropdown) filter** loaded from a static array or AJAX endpoint, single or **multi-select** (`filterLookup.multiple` → `in` filter with an array value, also in server mode)
 - Row grouping with nested levels, expand/collapse, aggregations (sum/avg/min/max/custom)
 - Global search bar
 - Pagination (client and server) — works in both page-scroll and fixed-height mode
-- Column resize, drag-reorder, show/hide via context menu
+- Column resize like DevExtreme: `columnResizingMode: 'nextColumn'` (default — width moves to the next column, grid always fills) or `'widget'` (table width follows); live update with a guide line, `minWidth` respected
+- Column drag-reorder, show/hide via context menu
+- Saved views: `getLayout()` / `setLayout()` / `config.layout` — in server mode a view is applied with a single request
 - Column groups (multi-level header)
 - Row checkbox selection
 - Keyboard navigation (arrow keys, Page Up/Down, Home/End, Ctrl+A)
@@ -27,7 +29,10 @@ High-performance TypeScript data grid with virtual scrolling, client-side and se
 - `cellOverflow: true` on a column allows cell content to escape cell boundaries (e.g. action dropdowns)
 - 4 built-in themes: **Raccoon** (default) · **Material Design** · **Microsoft Fluent** · **Tabler**; each has light/dark variants and respects `prefers-color-scheme`
 - `themeVars` config option — override individual CSS tokens to extend a theme or build a fully custom one; `setThemeVars()` for runtime updates
-- CSS custom properties for full theming, dark mode via `prefers-color-scheme`
+- CSS custom properties for full theming; dark mode via `prefers-color-scheme`, forced (`dark: true|false`) or driven by a host attribute (`dark: 'attribute'`, e.g. `data-bs-theme`)
+- Tabler theme aligned with Tabler 1.8 and reading the host's `--tblr-*` variables, so it follows a Tabler page's palette and light/dark mode
+- Cell values HTML-escaped by default; markup only via `render` / `summaryRenderer` (use the exported `escapeHtml`)
+- Minimal accessibility: `role="grid"` / `row` / `columnheader` / `gridcell`, `aria-sort`, labelled checkboxes, keyboard-openable column menu (`ariaLabel` option)
 - Zero runtime dependencies
 - jQuery plugin (`$.fn.raccoonGrid`) included as separate bundle
 - Full TypeScript generics (`RaccoonGrid<T>`)
@@ -90,6 +95,8 @@ const grid = new RaccoonGrid({
   serverAdapter: {
     url: '/api/data',
     method: 'POST',
+    // object, or a function evaluated on every request (e.g. fresh CSRF token)
+    headers: () => ({ 'X-CSRF-Token': getCsrfToken() }),
     prepareRequest: (params) => ({
       // rename fields to match your API
       offset: params.start,
@@ -198,20 +205,28 @@ npm run typecheck    # tsc --noEmit
 
 ## Demo
 
-Open `demo/index.html` in a browser (no server needed, uses IIFE build).  
+Run `npm run build` first, then open `demo/index.html` in a browser (no server needed, uses the IIFE build from `dist/`).  
 See `demo/` for individual feature examples:
 
 | File | What it demonstrates |
 |------|---------------------|
 | `demo/index.html` | Full-featured grid with all options |
 | `demo/client-side.html` | Client-side data, sort, filter, pagination |
-| `demo/server-side.html` | Server-side mode with mock fetch |
+| `demo/server-side.html` | Server-side mode with mock fetch; multi-select lookup filter (`in`), dynamic CSRF header, saved views with `setLayout` (one request) |
 | `demo/row-grouping.html` | Row grouping, expand/collapse, aggregations |
 | `demo/selection.html` | Row checkbox + cell range selection |
-| `demo/column-features.html` | Column resize, drag, hide, column groups, action column |
-| `demo/themes.html` | Theme switcher: Raccoon, Material, Fluent, Tabler; `themeVars` live customiser |
+| `demo/column-features.html` | Column resize (`nextColumn` / `widget` modes), drag, hide, column groups, action column, multi-select lookup, HTML escaping |
+| `demo/themes.html` | Theme switcher: Raccoon, Material, Fluent, Tabler; host-driven scheme (`dark: 'attribute'`, Tabler `--tblr-*` variables); `themeVars` live customiser |
+| `demo/layout.html` | Save / restore layout, presets |
 | `demo/i18n.html` | Internationalisation — switch locale at runtime |
 | `demo/page-scroll.html` | Page-scroll mode (default) — no fixed height, page scrolls |
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
+> **2.0.0 has breaking changes** (default HTML escaping, `format` returns plain text, `nextColumn` resizing
+> by default, Tabler theme restyled). Upgrading from 1.x: follow the [migration guide](MIGRATION.md).
 
 ## License
 

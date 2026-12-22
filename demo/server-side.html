@@ -42,6 +42,21 @@
     This demo intercepts <code>fetch()</code> and simulates a server with 10,000 rows.
     The <strong>Request Log</strong> below shows every request body sent to the server.
     Latency is simulated at 300ms. Try sorting, filtering, and changing pages.
+    <br>
+    <strong>Department</strong> uses a <em>multi-select</em> lookup filter (<code>filterLookup.multiple</code>):
+    the request carries <code>{ sign: "in", value: [...] }</code>.
+    Each request also sends an <code>X-CSRF-Token</code> header produced by a <code>headers</code> function
+    (evaluated on every request — the token rotates every 10 seconds).
+  </div>
+
+  <div class="views">
+    <span class="views-label">Saved views (<code>setLayout</code> → one request):</span>
+    <button onclick="applyView('top')">Top salaries in Engineering + Sales</button>
+    <button onclick="applyView('inactive')">Inactive, by name, page 2</button>
+    <button onclick="applyView('reset')">Reset</button>
+    <span class="views-sep"></span>
+    <button onclick="saveView()">💾 Save current view</button>
+    <button onclick="restoreView()" id="restore-btn" disabled>↩ Restore saved view</button>
   </div>
 
   <div id="grid"></div>
@@ -51,6 +66,14 @@
     <div id="request-log">Waiting for first request...</div>
   </div>
 
+  <style>
+    .views { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; font-size: 13px; }
+    .views-label { color: #555; font-weight: 600; }
+    .views-sep { width: 1px; height: 22px; background: #d0d7de; }
+    .views button { padding: 5px 11px; border: 1px solid #d0d7de; border-radius: 4px; background: #fff; cursor: pointer; font-size: 12px; }
+    .views button:hover:not(:disabled) { border-color: #4a90e2; background: #f0f4ff; }
+    .views button:disabled { opacity: .5; cursor: default; }
+  </style>
   <script src="../dist/raccoon-tables.iife.js"></script>
   <script>
     const { RaccoonGrid } = RaccoonTables;
@@ -74,9 +97,16 @@
       if (params.filters) {
         for (const f of params.filters) {
           const val = String(f.value).toLowerCase();
+          const list = Array.isArray(f.value) ? f.value.map(x => String(x).toLowerCase()) : [];
           data = data.filter(row => {
             const v = String(row[f.index] ?? '').toLowerCase();
+            if (f.sign === 'in') return list.includes(v);
+            if (f.sign === 'T')  return row[f.index] === true;
+            if (f.sign === 'F')  return row[f.index] === false;
             if (f.sign === '=')  return v.includes(val);
+            if (f.sign === '!=') return !v.includes(val);
+            if (f.sign === 'a_') return v.startsWith(val);
+            if (f.sign === '_a') return v.endsWith(val);
             if (f.sign === '==') return v === val;
             if (f.sign === '>')  return Number(row[f.index]) > Number(f.value);
             if (f.sign === '<')  return Number(row[f.index]) < Number(f.value);
@@ -115,7 +145,7 @@
     window.fetch = (url, opts) => {
       if (String(url).includes('/api/employees')) {
         const params = JSON.parse(opts?.body ?? '{}');
-        logRequest(params);
+        logRequest(params, opts?.headers ?? {});
         return new Promise(resolve => setTimeout(() => {
           const result = mockServerHandler(params);
           resolve(new Response(JSON.stringify(result), {
@@ -131,7 +161,8 @@
       columns: [
         { id: 'id',         index: 'id',         text: '#',          type: 'number',   width: 70 },
         { id: 'name',       index: 'name',       text: 'Name',       type: 'string',   flex: 1 },
-        { id: 'department', index: 'department', text: 'Department', type: 'string',   width: 140 },
+        { id: 'department', index: 'department', text: 'Department', type: 'string',   width: 150,
+          filterLookup: { multiple: true, options: DEPTS.map(d => ({ value: d, name: d })) } },
         { id: 'salary',     index: 'salary',     text: 'Salary',     type: 'currency', width: 120, currency: 'EUR', minDecimal: 0, maxDecimal: 0 },
         { id: 'active',     index: 'active',     text: 'Active',     type: 'boolean',  width: 80,
           render: ({ value }) => value ? '<span style="color:#27ae60">✓</span>' : '<span style="color:#ccc">✗</span>' },
@@ -140,10 +171,13 @@
       filterBar: true,
       searchBar: true,
       searchBarPlaceholder: 'Search all fields...',
+      ariaLabel: 'Employees',
       serverAdapter: {
         url: '/api/employees',
         method: 'POST',
         debounceMs: 300,
+        // Evaluated on EVERY request — e.g. a CSRF token read from a cookie / <meta>
+        headers: () => ({ 'X-CSRF-Token': currentCsrfToken() }),
       },
       pagination: { enabled: true, pageSize: 50, pageSizeOptions: [25, 50, 100] },
       onServerResponse: (resp) => {
@@ -153,13 +187,45 @@
 
     grid.render('#grid');
 
+    // ---- Fake CSRF token (rotates every 10 s) -------------------------------
+    function currentCsrfToken() {
+      return 'csrf-' + Math.floor(Date.now() / 10000).toString(36);
+    }
+
+    // ---- Saved views ----------------------------------------------------------
+    const ALL_COLUMNS = ['id', 'name', 'department', 'salary', 'active'].map(id => ({ id }));
+    const VIEWS = {
+      top: {
+        columns: ALL_COLUMNS,
+        sort: [{ columnId: 'salary', dir: 'DESC' }],
+        filters: [{ columnId: 'department', value: ['Engineering', 'Sales'], sign: 'in' }],
+        pagination: { page: 1, pageSize: 25 },
+      },
+      inactive: {
+        columns: [{ id: 'name' }, { id: 'department' }, { id: 'active' }, { id: 'id', hidden: true }, { id: 'salary', hidden: true }],
+        sort: [{ columnId: 'name', dir: 'ASC' }],
+        filters: [{ columnId: 'active', value: null, sign: 'F' }],
+        pagination: { page: 2, pageSize: 50 },
+      },
+      reset: { columns: ALL_COLUMNS, pagination: { page: 1, pageSize: 50 } },
+    };
+    function applyView(name) { grid.setLayout(VIEWS[name]); }
+
+    let savedView = null;
+    function saveView() {
+      savedView = grid.getLayout();
+      document.getElementById('restore-btn').disabled = false;
+    }
+    function restoreView() { if (savedView) grid.setLayout(savedView); }
+
     // ---- Log ----------------------------------------------------------------
     const logEl = document.getElementById('request-log');
     let logCount = 0;
 
-    function logRequest(params) {
+    function logRequest(params, headers) {
       logCount++;
-      const entry = `[#${logCount}] ${new Date().toLocaleTimeString()}\n${JSON.stringify(params, null, 2)}\n\n`;
+      const csrf = headers['X-CSRF-Token'] ? `  X-CSRF-Token: ${headers['X-CSRF-Token']}\n` : '';
+      const entry = `[#${logCount}] ${new Date().toLocaleTimeString()}\n${csrf}${JSON.stringify(params, null, 2)}\n\n`;
       logEl.textContent = entry + logEl.textContent;
     }
   </script>

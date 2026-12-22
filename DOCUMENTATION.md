@@ -6,6 +6,8 @@
 
 > **Purpose of this document**: Provide a complete, unambiguous description of the Raccoon Tables library for AI model consumption. Every public API, configuration option, internal algorithm, and architectural decision is described here. Where behavior is non-obvious, the reason is stated explicitly.
 
+> **Version**: this document describes **2.0**. Upgrading from 1.x: see [MIGRATION.md](MIGRATION.md) (breaking changes: default HTML escaping, `format` returns plain text, `nextColumn` resizing by default, Tabler theme restyled).
+
 ---
 
 ## Table of Contents
@@ -337,6 +339,11 @@ new RaccoonGrid({
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
+| `theme` | `'raccoon' \| 'material' \| 'fluent' \| 'tabler'` | `'raccoon'` | Built-in theme. See [§19](#19-css--theming). |
+| `dark` | `boolean \| 'attribute'` | — | Color scheme. Unset = follow OS; `true`/`false` = force (always beats the media query); `'attribute'` = follow `darkAttribute` on the nearest ancestor or `<html>`, live. |
+| `darkAttribute` | `string` | `'data-bs-theme'` | Attribute read when `dark: 'attribute'`; value `"dark"` = dark. |
+| `themeVars` | `ThemeVars` | — | Inline CSS token overrides (see [§19](#19-css--theming)). |
+| `ariaLabel` | `string` | — | Accessible name of the grid (`aria-label` on the `role="grid"` root). |
 | `cls` | `string` | — | Extra CSS class(es) on the root `rt-wrap` element. |
 | `style` | `Record<string,string>` | — | Inline style object for the root element. |
 | `columnGroups` | `ColumnGroup[]` | — | Multi-level header groups. Each spans named column IDs. |
@@ -389,6 +396,7 @@ new RaccoonGrid({
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `serverAdapter` | `ServerAdapterConfig` | — | When set, all data fetching goes through AJAX. Local sort/filter are disabled. |
+| `layout` | `GridLayout` | — | Saved view applied during `render()` like `setLayout()`. In server mode the initial request already carries its sort/filters/groups/page (one request only). See [§15](#15-layout-persistence-getlayout--setlayout). |
 
 See [§9 Server-Side Mode](#9-server-side-mode) for full details.
 
@@ -404,6 +412,7 @@ See [§9 Server-Side Mode](#9-server-side-mode) for full details.
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `columnResize` | `boolean` | `true` | Allow drag-resize of column width. |
+| `columnResizingMode` | `'nextColumn' \| 'widget'` | `'nextColumn'` | Border-drag behaviour, same model as DevExtreme DataGrid. `nextColumn`: width moves between the column and the next one, the total stays the same and the grid always fills its container (last column has no handle). `widget`: only the dragged column changes and the table width follows (horizontal scroll when it overflows; columns are not stretched). Header and cells update live while dragging, with a vertical guide line. |
 | `columnDrag` | `boolean` | `true` | Allow drag-reorder of column headers. |
 | `columnHide` | `boolean` | `true` | Allow hiding columns via header context menu. |
 
@@ -414,7 +423,7 @@ See [§9 Server-Side Mode](#9-server-side-mode) for full details.
 | `locale` | `string` | `'en'` | Locale code for built-in UI labels. Supported: `'en'`, `'it'`, `'es'`, `'fr'`, `'de'`. |
 | `localeOverride` | `Partial<RaccoonLocale>` | — | Override individual strings without replacing the full locale. Merged on top of the resolved `locale`. |
 
-The following strings are localised: pagination labels ("Rows per page", page info, "0 items"), filter bar options ("All", "True", "False", "Loading…", "Error loading"), column context menu items (Sort ASC/DESC, Clear Sort, Hide Column, Group by, Pin Left/Right, Unpin), and the row group bar empty-state message.
+The following strings are localised: pagination labels ("Rows per page", page info, "0 items"), filter bar options ("All", "True", "False", "Loading…", "Error loading"), column context menu items (Sort ASC/DESC, Clear Sort, Hide Column, Group by, Pin Left/Right, Unpin), the row group bar empty-state message, the multi-select lookup summary ("{count} selected") and the accessibility labels (column menu button, row / select-all checkboxes, pagination buttons).
 
 ### Virtual Scroll Tuning
 
@@ -432,7 +441,7 @@ The following strings are localised: pagination labels ("Rows per page", page in
 | `onCellClick` | `(params) => void` | Cell click. Adds `params.column`. |
 | `onRowSelectionChange` | `(params) => void` | Checkbox selection changed. `params.selected`, `params.deselected`, `params.all`. |
 | `onColumnChange` | `(params) => void` | Column visibility/order changed. `params.columns`. |
-| `onColumnResize` | `(params) => void` | Column resized. `params.column`, `params.width`. |
+| `onColumnResize` | `(params) => void` | Called continuously while dragging. `params.column`, `params.width` (the dragged column). |
 | `onServerResponse` | `(resp) => void` | Server response received (server mode only). |
 | `rowCls` | `(item) => string` | Dynamic CSS class for the row `rt-row` element. |
 | `rowStyle` | `(item) => Record<string,string>` | Dynamic inline style for the row element. |
@@ -470,8 +479,8 @@ The following strings are localised: pagination labels ("Rows per page", page in
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `width` | `number` | `defaultColumnWidth` | Fixed pixel width. |
-| `minWidth` | `number` | `20` | Minimum width during resize. |
-| `flex` | `number \| true` | — | Proportional width. `flex: 1` and `flex: 2` = 1:2 ratio of remaining space. Columns with `flex` ignore `width`. Applied by `applyFlexColumns()` on each resize. |
+| `minWidth` | `number` | `20` | Minimum width during resize (in `nextColumn` mode also enforced on the neighbour). |
+| `flex` | `number \| true` | — | Proportional width. `flex: 1` and `flex: 2` = 1:2 ratio of remaining space. Columns with `flex` ignore `width`. Applied by `applyFlexColumns()` on each container resize. A flex column touched by a user resize becomes fixed at its current width. Without flex columns, in `nextColumn` mode fixed columns are stretched proportionally to fill the grid (computed from the declared widths, so it never compounds). |
 
 ### Visibility
 
@@ -503,11 +512,15 @@ The following strings are localised: pagination labels ("Rows per page", page in
 | Field | Type | Description |
 |-------|------|-------------|
 | `filterPlaceholder` | `string` | Input placeholder in filter bar cell (also used as the "All" option label in boolean/lookup selects). |
-| `filterLookup` | `LookupConfig` | Replaces the text input with a dropdown (`<select>`). Always performs exact-match (`==`) comparison. Ideal for foreign-key columns where the stored value is an ID but the user should see a label. See [Lookup Filter](#lookup-filter) below. |
+| `filterLookup` | `LookupConfig` | Replaces the text input with a dropdown (`<select>`, exact match `==`), or with a checkbox list when `multiple: true` (`in` with an array value). Ideal for foreign-key columns where the stored value is an ID but the user should see a label. See [Lookup Filter](#lookup-filter) below. |
 
 ### Lookup Filter
 
-When `filterLookup` is set on a column, the filter bar shows a `<select>` dropdown instead of a text input. The filter always uses `==` (exact match).
+When `filterLookup` is set on a column, the filter bar shows a `<select>` dropdown instead of a text input. The filter uses `==` (exact match).
+
+With `multiple: true` the filter bar shows a button that opens a checkbox list; the grid applies an `in`
+filter whose value is the **array** of selected option values (in server mode the request carries
+`{ index, sign: 'in', value: [...] }`). Unchecking everything clears the filter.
 
 ```typescript
 interface LookupConfig {
@@ -516,7 +529,17 @@ interface LookupConfig {
   valueField?: string; // field name for the value. Default: "value"
   nameField?: string;  // field name for the label. Default: "name"
   params?: Record<string, string>; // extra query-string params appended to url
+  multiple?: boolean;  // checkbox list, `in` filter with array value. Default: false
 }
+```
+
+**Multiple selection:**
+```javascript
+{ id: 'customer_id', index: 'customer_id', text: 'Customer',
+  filterLookup: { url: '/api/customers', valueField: 'id', nameField: 'name', multiple: true }
+}
+// programmatic equivalent:
+grid.filter(grid.columnsById['customer_id'], [12, 40], 'in', true);
 ```
 
 **Static options:**
@@ -549,6 +572,22 @@ AJAX response must be one of:
 
 The lookup dropdown always adds an "— All —" first option (customised via `filterPlaceholder`) that clears the filter when selected.
 
+### HTML escaping
+
+All cell values are **HTML-escaped by default**: plain values, typed values (number, currency, date,
+datetime — including unparseable fallbacks), the output of `format`, and values written with `setById()`.
+A software name or CVE description containing `<img onerror=…>` is displayed as text, never executed.
+
+HTML enters the grid only through `render` and `summaryRenderer`, whose return value is inserted
+**unescaped** — escaping is the responsibility of whoever writes them. Use the exported `escapeHtml()`:
+
+```typescript
+import { escapeHtml } from 'raccoon-tables';
+
+{ index: 'name', render: ({ value, item }) =>
+    `<a href="/software/${encodeURIComponent(String(item.id))}">${escapeHtml(value)}</a>` }
+```
+
 ### Boolean Filter
 
 Columns with `type: 'boolean'` automatically show a dropdown instead of a text input:
@@ -564,9 +603,9 @@ Columns with `type: 'boolean'` automatically show a dropdown instead of a text i
 
 | Field | Signature | Description |
 |-------|-----------|-------------|
-| `render` | `(params) => string` | Custom HTML string for the cell. Takes precedence over all type defaults. |
-| `format` | `(params) => string` | Format the display value. Applied before render when `render` is not set. |
-| `summaryRenderer` | `(params) => string` | Custom HTML for aggregation cell in group rows. |
+| `render` | `(params) => string` | Custom HTML string for the cell, inserted **unescaped**. Takes precedence over all type defaults. ⚠ Escaping is the responsibility of whoever writes it — see [HTML escaping](#html-escaping). |
+| `format` | `(params) => string` | Format the display value as **plain text**: the grid HTML-escapes the result. Used when `render` is not set. |
+| `summaryRenderer` | `(params) => string` | Custom HTML for aggregation cell in group rows, inserted **unescaped** (same responsibility as `render`). |
 | `getter` | `(params) => unknown` | Custom value extractor used for sort, filter, and display. |
 | `setter` | `(params & {value}) => void` | Custom value writer called by `setById()`. If omitted, `store.setById()` sets the value directly. |
 | `cellCls` | `(params) => string` | Dynamic CSS class string added to the cell element. |
@@ -677,7 +716,7 @@ Apply filter. `onePerColumn = true` replaces any existing filter for that column
 | `!empty` | Is not empty | all |
 | `+` | Positive number | number, currency |
 | `-` | Negative number | number, currency |
-| `in` | Value in list array | all |
+| `in` | Value in list — `value` is an array (used by `filterLookup.multiple`) | all |
 | `T` | Boolean true | boolean |
 | `F` | Boolean false | boolean |
 
@@ -695,6 +734,10 @@ grid.setColumns(columns: ColumnDef[]): void   // full replace
 grid.moveColumn(fromColId: string, toColId: string): void
 grid.setColumnWidth(colId: string, width: number): void
 ```
+
+`setColumnWidth` sets an exact width (clamped to `minWidth`); a `flex` column becomes fixed. The other
+columns keep their current rendered width. User drag-resizing follows `columnResizingMode`
+(see [§6 Column Features](#column-features)).
 
 ### Selection
 
@@ -795,7 +838,7 @@ grid.el.addEventListener('raccoon:beforeSort', (e) => {
 | `raccoon:beforeFilter` | **Yes** | `grid`, `columnId`, `value`, `sign` |
 | `raccoon:filter` | No | `grid`, `filters: [{columnId, value, sign}]` |
 | `raccoon:selectionChange` | No | `grid`, `selected`, `deselected`, `all` |
-| `raccoon:columnResize` | No | `grid`, `columnId`, `width` |
+| `raccoon:columnResize` | No | `grid`, `columnId`, `width` — fired on release, once per changed column (two in `nextColumn` mode) |
 | `raccoon:columnMove` | No | `grid`, `columnId`, `fromIndex`, `toIndex` |
 | `raccoon:columnVisibility` | No | `grid`, `columnId`, `hidden` |
 | `raccoon:columnPin` | No | `grid`, `columnId`, `pin` (`'left'`\|`'right'`\|`undefined`) |
@@ -820,6 +863,18 @@ When `serverAdapter` is configured, the grid operates in **server mode**:
 - Every sort/filter/pagination/grouping change fires a new AJAX request.
 - Local Store sort/filter algorithms are **skipped**.
 - `store.serverTotal` holds the total row count (for pagination); `-1` means unknown total.
+- `setLayout()` (saved views) applies sort/filters/groups/page as request state and sends **one** request; `config.layout` does the same for the initial request.
+- Multi-select lookup filters (`filterLookup.multiple`) send `{ index, sign: 'in', value: [...] }`.
+- Use the function form of `headers` for values read at request time (e.g. CSRF token):
+
+```typescript
+serverAdapter: {
+  url: '/api/rows',
+  headers: () => ({
+    'X-CSRF-Token': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')!.content,
+  }),
+}
+```
 
 ### ServerAdapterConfig
 
@@ -827,7 +882,8 @@ When `serverAdapter` is configured, the grid operates in **server mode**:
 {
   url: string;              // required — endpoint URL
   method?: 'GET' | 'POST'; // default 'POST'
-  headers?: Record<string, string>; // extra HTTP headers
+  // extra HTTP headers: a fixed object, or a (sync/async) function called on EVERY request
+  headers?: Record<string, string> | (() => Record<string, string> | Promise<Record<string, string>>);
   debounceMs?: number;      // debounce delay for triggered requests (default 300)
   credentials?: RequestCredentials; // fetch credentials mode (default 'same-origin')
 
@@ -1173,10 +1229,21 @@ const PRESETS = {
 grid.setLayout(PRESETS.sorted);
 ```
 
+### Server mode
+
+In server mode `setLayout()` applies the column part as usual, then stores sort, filters, row groups and
+pagination as request state (no client-side sorting/filtering) and issues **exactly one** server request
+with those parameters. Any pending debounced request is cancelled first.
+
+To open a grid directly on a saved view, pass it as `config.layout`: it is applied during `render()`, so
+in server mode the initial request already carries the view's parameters (no second request).
+
+```javascript
+new RaccoonGrid({ columns, serverAdapter: { url: '/api/rows' }, layout: savedView }).render('#grid');
+```
+
 ### Limitations
 
-- `setLayout` is client-side only — server mode (`config.serverAdapter`) ignores sort/filter
-  restoration since those are managed by the server.
 - `rowGroups` uses column `index` values (the data property path), not column `id` values.
 - Pagination state is only restored when `config.pagination.enabled` is `true`.
 
@@ -1208,7 +1275,7 @@ A `div.rt-fake-scroll` with `height = totalRows × rowHeight` and `width = 1px` 
 
 ### Column View Range
 
-`getColumnsViewRange()` iterates visible columns and returns `{startCol, endCol}` — the subset of columns whose left edge overlaps the horizontal scroll viewport. Used for horizontal virtual scrolling (not yet wired to cell rendering in v1.0, but the geometry engine is ready).
+`getColumnsViewRange()` iterates visible columns and returns `{startCol, endCol}` — the subset of columns whose left edge overlaps the horizontal scroll viewport. Used for horizontal virtual scrolling (not yet wired to cell rendering, but the geometry engine is ready).
 
 ---
 
@@ -1347,9 +1414,44 @@ Four themes are included. Set via `config.theme` or `grid.setTheme(name, dark?)`
 | `'raccoon'` | (default, no extra class) | Clean blue-accent default |
 | `'material'` | `rt-theme-material` | Material Design 3 — Roboto font, no vertical cell borders, elevated header |
 | `'fluent'` | `rt-theme-fluent` | Microsoft WinUI/Fluent — Segoe UI Variable, 36px rows |
-| `'tabler'` | `rt-theme-tabler` | Tabler-inspired — Inter font, uppercase headers, 36px rows |
+| `'tabler'` | `rt-theme-tabler` | Matches Tabler 1.8+ tables — neutral grays, small uppercase muted headers, no vertical borders, outline focus ring |
 
-Each theme supports `dark: true` / `dark: false` (explicit) or auto via `prefers-color-scheme`. The `rt-dark` / `rt-light` classes are added automatically.
+Each theme supports three color-scheme modes via `dark`:
+
+| `dark` | Behaviour |
+|--------|-----------|
+| `undefined` (default) | Follow the OS (`prefers-color-scheme`). |
+| `true` / `false` | Force dark / light. Always wins over the media query, on the grid and on its popups (menus, filter lists, date picker). |
+| `'attribute'` | Follow an attribute on the nearest ancestor that has it, or `<html>` — default `data-bs-theme`, value `"dark"` = dark. Changes are observed live. Use `darkAttribute` to change the attribute name. |
+
+The `rt-dark` / `rt-light` classes are added automatically.
+
+```typescript
+// Host app with its own light/dark switch (Bootstrap / Tabler style)
+new RaccoonGrid({ dark: 'attribute', ... });                       // reads data-bs-theme
+new RaccoonGrid({ dark: 'attribute', darkAttribute: 'data-theme' }); // custom attribute
+```
+
+#### Tabler theme on a Tabler page
+
+The `tabler` theme follows Tabler **1.8+** (`.table` / `.dropdown-menu` look) and reads Tabler's own CSS
+variables, with the stock Tabler 1.8 values as fallback (so it also looks right without Tabler):
+
+| Grid token | Tabler variable |
+|------------|-----------------|
+| background, menus | `--tblr-bg-surface` |
+| text / header text | `--tblr-body-color` / `--tblr-secondary-color` |
+| borders | `--tblr-border-color-translucent` |
+| hover | `--tblr-hover-bg` |
+| header, stripes, group rows, selection | `color-mix()` of `--tblr-body-color` / `--tblr-primary` over `--tblr-bg-surface` (opaque, so pinned columns stay solid) |
+| primary, danger, filter-active | `--tblr-primary`, `--tblr-primary-darken`, `--tblr-danger`, `--tblr-orange` |
+| focus | `--tblr-focus-ring-color` (2px outline, as Tabler 1.6+) |
+| font, radius, menu shadow | `--tblr-font-sans-serif`, `--tblr-body-font-size`, `--tblr-border-radius`, `--tblr-shadow-dropdown` |
+
+The deprecated `--tblr-*-rgb` triplets are not used (since Tabler 1.6 they are static and no longer match
+the oklch() palette). On a page that loads Tabler, leave `dark` unset: the grid follows the host's palette
+and its `data-bs-theme` light/dark switch automatically, without `themeVars`. `dark: true | false` forces
+the built-in Tabler 1.8 palette instead.
 
 ```typescript
 // Set theme in config
@@ -1442,7 +1544,17 @@ The active theme class is not affected.
 
 ### Dark Mode
 
-Applied automatically via `@media (prefers-color-scheme: dark)`. Force with `dark: true` / `dark: false` in config, or call `setTheme(theme, darkBool)`. `themeVars` inline overrides persist regardless of the dark-mode class.
+Applied automatically via `@media (prefers-color-scheme: dark)`. Force with `dark: true` / `dark: false` in config, follow the host with `dark: 'attribute'`, or call `setTheme(theme, dark)`. Explicit modes always win over the media query. `themeVars` inline overrides persist regardless of the dark-mode class.
+
+### Accessibility
+
+The grid exposes a minimal ARIA structure: `role="grid"` on the root (name it with `config.ariaLabel`),
+`rowgroup` / `row` / `columnheader` / `gridcell` on header, filter bar and body; `aria-sort`
+(`ascending` / `descending` / `none`) on sortable headers; `aria-expanded` on group rows; `aria-selected`
+on rows when `checkboxColumn` is on; `aria-busy` while a server request is pending. Column menu buttons are
+focusable (`role="button"`, Enter/Space open the `role="menu"` list) and labelled
+(`localeOverride.columnMenu`); row / select-all checkboxes, filter fields and pagination buttons carry
+localised `aria-label`s.
 
 ### Key CSS Classes (from `cls.ts`)
 
@@ -1565,7 +1677,7 @@ The virtual scroll engine assumes all rows have the same `rowHeight`. If you nee
 
 ### Horizontal Virtual Scrolling
 
-The `getColumnsViewRange()` geometry engine is implemented but v1.0 does not wire it to cell rendering. All columns in `visibleColumns` are rendered regardless of horizontal scroll position. For grids with >50 columns, consider manually hiding off-screen columns via `hideColumn()`.
+The `getColumnsViewRange()` geometry engine is implemented but the grid does not yet wire it to cell rendering. All columns in `visibleColumns` are rendered regardless of horizontal scroll position. For grids with >50 columns, consider manually hiding off-screen columns via `hideColumn()`.
 
 ### Server-Side Row Grouping
 
@@ -1579,13 +1691,26 @@ The polyfill in `Store.ts` patches `Object.groupBy` globally. If your environmen
 
 The `id` field in `ColumnDef` is typed as `string` but is auto-generated by `ColumnMixin.prepareColumn()` using `generateUID()` if omitted. Always provide an explicit `id` when you need to reference a column programmatically (e.g. `showColumn(id)`).
 
+### Accessibility scope
+
+The ARIA support is deliberately minimal (roles, `aria-sort`, labels, menu button keyboard access). The
+`role="grid"` root also contains the search bar, row group bar and pagination, which is not strictly valid
+ARIA (screen readers handle it in practice). Full keyboard cell navigation semantics (`aria-rowindex`,
+roving `tabindex`) are not implemented.
+
+### Color scheme and open popups
+
+With `dark: 'attribute'` the grid switches as soon as the attribute changes; a popup that is already open
+(column menu, filter list, date picker) keeps its scheme until it is reopened.
+
 ### Destroy
 
 After `grid.destroy()`:
 - The DOM is removed.
 - `grid.el`, `grid.headerEl`, `grid.bodyEl` are set to `null`.
 - The `ResizeObserver` is disconnected.
-- Pending server requests are aborted.
+- The `dark: 'attribute'` MutationObserver is disconnected.
+- Pending server requests (and debounced ones) are aborted.
 - **The grid instance is not reusable.** Create a new instance to re-render.
 
 ---
@@ -1617,9 +1742,12 @@ import type { RaccoonLocale } from 'raccoon-tables';
 const ptLocale: RaccoonLocale = {
   rowsPerPage: 'Linhas por página: ',
   pageInfo: '{start}–{end} de {total}',
+  pageInfoUnknownTotal: '{start}–{end}',
   zeroItems: '0 itens',
   prevPage: '‹',
   nextPage: '›',
+  datepickerToday: 'Hoje',
+  datepickerConfirm: 'Confirmar',
   searchPlaceholder: 'Pesquisar…',
   filterTrue: 'Verdadeiro',
   filterFalse: 'Falso',
@@ -1627,10 +1755,19 @@ const ptLocale: RaccoonLocale = {
   filterAll: '— Todos —',
   filterLoading: 'Carregando…',
   filterError: 'Erro ao carregar',
+  filterSelectedCount: '{count} selecionados',
+  columnMenu: 'Menu da coluna',
+  selectRow: 'Selecionar linha',
+  selectAllRows: 'Selecionar todas as linhas',
+  firstPageLabel: 'Primeira página',
+  prevPageLabel: 'Página anterior',
+  nextPageLabel: 'Próxima página',
+  lastPageLabel: 'Última página',
   sortAsc: 'Ordenar ASC',
   sortDesc: 'Ordenar DESC',
   clearSort: 'Remover ordem',
   hideColumn: 'Ocultar coluna',
+  showColumn: 'Mostrar: ',
   groupBy: 'Agrupar por isto',
   removeGroup: 'Remover grupo',
   pinLeft: 'Fixar esquerda',
@@ -1648,9 +1785,12 @@ const grid = new RaccoonGrid({ localeOverride: ptLocale, columns: [...] });
 |-----|-------------|-------------|
 | `rowsPerPage` | `'Rows per page: '` | Label before page size selector |
 | `pageInfo` | `'{start}–{end} of {total}'` | Pagination info; uses `{start}`, `{end}`, `{total}` literals |
+| `pageInfoUnknownTotal` | `'{start}–{end}'` | Pagination info when the server returns no total |
 | `zeroItems` | `'0 items'` | Pagination info when no data |
 | `prevPage` | `'‹'` | Prev-page button label |
 | `nextPage` | `'›'` | Next-page button label |
+| `datepickerToday` | `'Today'` | Date picker "today" button |
+| `datepickerConfirm` | `'Confirm'` | Date picker confirm button (datetime) |
 | `searchPlaceholder` | `'Search…'` | Global search input placeholder |
 | `filterTrue` | `'True'` | Boolean filter select option |
 | `filterFalse` | `'False'` | Boolean filter select option |
@@ -1658,10 +1798,19 @@ const grid = new RaccoonGrid({ localeOverride: ptLocale, columns: [...] });
 | `filterAll` | `'— All —'` | Lookup / boolean filter "show all" option |
 | `filterLoading` | `'Loading…'` | AJAX lookup while loading |
 | `filterError` | `'Error loading'` | AJAX lookup error state |
+| `filterSelectedCount` | `'{count} selected'` | Multi-select lookup button when 2+ values are selected; uses `{count}` |
+| `columnMenu` | `'Column menu'` | `aria-label` of the column menu button (followed by `: <column>`) |
+| `selectRow` | `'Select row'` | `aria-label` of row checkboxes |
+| `selectAllRows` | `'Select all rows'` | `aria-label` of the header select-all checkbox |
+| `firstPageLabel` | `'First page'` | `aria-label` of the first-page button |
+| `prevPageLabel` | `'Previous page'` | `aria-label` of the previous-page button |
+| `nextPageLabel` | `'Next page'` | `aria-label` of the next-page button |
+| `lastPageLabel` | `'Last page'` | `aria-label` of the last-page button |
 | `sortAsc` | `'Sort ASC'` | Column context menu item |
 | `sortDesc` | `'Sort DESC'` | Column context menu item |
 | `clearSort` | `'Clear Sort'` | Column context menu item |
 | `hideColumn` | `'Hide Column'` | Column context menu item |
+| `showColumn` | `'Show: '` | Prefix of the "show hidden column" menu items |
 | `groupBy` | `'Group by this'` | Column context menu item |
 | `removeGroup` | `'Remove Group'` | Column context menu item |
 | `pinLeft` | `'Pin Left'` | Column context menu item |

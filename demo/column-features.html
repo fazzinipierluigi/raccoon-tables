@@ -41,6 +41,17 @@
   <!-- Resize + Drag + Show/Hide -->
   <div class="section">
     <div class="section-title">Resize · Drag-Reorder · Show/Hide (right-click or ⋮ button on header)</div>
+    <p style="font-size:13px;color:#666;margin-bottom:8px;">
+      Drag a header border. <strong>nextColumn</strong> (default, as in DevExtreme): width moves to the next column,
+      the grid always fills its width and the last column has no handle.
+      <strong>widget</strong>: only the dragged column changes and the table width follows.
+      Columns update live with a guide line; <code>minWidth</code> is respected (Name: 120px).
+    </p>
+    <div class="controls">
+      <span style="font-size:13px;color:#555">Resizing mode:</span>
+      <label style="font-size:13px"><input type="radio" name="resize-mode" value="nextColumn" checked onchange="makeG1(this.value)"> nextColumn</label>
+      <label style="font-size:13px"><input type="radio" name="resize-mode" value="widget" onchange="makeG1(this.value)"> widget</label>
+    </div>
     <div class="controls">
       <button onclick="showAll()">Show All Columns</button>
       <button onclick="g1.hideColumn('bonus')">Hide Bonus</button>
@@ -103,11 +114,24 @@
     <div class="section-title">Boolean Filter &amp; Lookup (Dropdown) Filter</div>
     <p style="font-size:13px;color:#666;margin-bottom:8px;">
       <strong>Active</strong>: boolean filter shows a select (All / True / False / Null).
-      <strong>Department</strong>: lookup filter with static options list — always exact-match (==).
+      <strong>Department</strong>: <em>multi-select</em> lookup filter (<code>filterLookup.multiple</code>) — tick several
+      departments; the grid applies an <code>in</code> filter with the array of values.
       <strong>Contract</strong>: lookup filter that would normally load via AJAX
       (using static data here for the demo).
     </p>
     <div id="grid5" class="grid-box"></div>
+  </div>
+
+  <!-- HTML escaping -->
+  <div class="section">
+    <div class="section-title">HTML escaping — values are text, markup only from <code>render</code></div>
+    <p style="font-size:13px;color:#666;margin-bottom:8px;">
+      The data below contains <code>&lt;img onerror&gt;</code> and <code>&lt;script&gt;</code> payloads.
+      <strong>Software</strong> (default) and <strong>Description</strong> (<code>format</code>) are escaped automatically and
+      shown as text. <strong>Link</strong> uses <code>render</code>, which returns raw HTML: it wraps the value
+      with <code>escapeHtml()</code> so the payload stays inert.
+    </p>
+    <div id="grid7" class="grid-box"></div>
   </div>
 
   <script src="../dist/raccoon-tables.iife.js"></script>
@@ -125,27 +149,35 @@
     }));
 
     // ---- Grid 1: resize + drag + show/hide ---------------------------------
-    const g1 = new RaccoonGrid({
-      columns: [
-        { id: 'id',         index: 'id',         text: 'ID',         type: 'number',   width: 60 },
-        { id: 'name',       index: 'name',       text: 'Name',       type: 'string',   width: 180 },
-        { id: 'department', index: 'department', text: 'Department', type: 'string',   width: 140 },
-        { id: 'city',       index: 'city',       text: 'City',       type: 'string',   width: 120 },
-        { id: 'salary',     index: 'salary',     text: 'Salary',     type: 'currency', width: 120, currency: 'EUR', minDecimal: 0, maxDecimal: 0 },
-        { id: 'bonus',      index: 'bonus',      text: 'Bonus',      type: 'currency', width: 110, currency: 'EUR', minDecimal: 0, maxDecimal: 0 },
-        { id: 'yearsExp',   index: 'yearsExp',   text: 'Experience', type: 'number',   width: 100 },
-      ],
-      data: makeData(60),
-      height: 320,
-      columnResize: true,
-      columnDrag: true,
-      columnHide: true,
-      onColumnChange: ({ columns }) =>
-        console.log('Visible columns:', columns.map(c => c.id)),
-      onColumnResize: ({ column, width }) =>
-        console.log(`Resized ${column.id} → ${width}px`),
-    });
-    g1.render('#grid1');
+    let g1;
+    const G1_DATA = makeData(60);
+    function makeG1(mode) {
+      g1?.destroy();
+      g1 = new RaccoonGrid({
+        columns: [
+          { id: 'id',         index: 'id',         text: 'ID',         type: 'number',   width: 60 },
+          { id: 'name',       index: 'name',       text: 'Name',       type: 'string',   width: 180, minWidth: 120 },
+          { id: 'department', index: 'department', text: 'Department', type: 'string',   width: 140 },
+          { id: 'city',       index: 'city',       text: 'City',       type: 'string',   width: 120 },
+          { id: 'salary',     index: 'salary',     text: 'Salary',     type: 'currency', width: 120, currency: 'EUR', minDecimal: 0, maxDecimal: 0 },
+          { id: 'bonus',      index: 'bonus',      text: 'Bonus',      type: 'currency', width: 110, currency: 'EUR', minDecimal: 0, maxDecimal: 0 },
+          { id: 'yearsExp',   index: 'yearsExp',   text: 'Experience', type: 'number',   width: 100 },
+        ],
+        data: G1_DATA,
+        height: 320,
+        ariaLabel: 'Employees',
+        columnResize: true,
+        columnResizingMode: mode,
+        columnDrag: true,
+        columnHide: true,
+        onColumnChange: ({ columns }) =>
+          console.log('Visible columns:', columns.map(c => c.id)),
+        onColumnResize: ({ column, width }) =>
+          console.log(`Resized ${column.id} → ${width}px`),
+      });
+      g1.render('#grid1');
+    }
+    makeG1('nextColumn');
 
     function showAll() {
       ['id', 'name', 'department', 'city', 'salary', 'bonus', 'yearsExp'].forEach(id => g1.showColumn(id));
@@ -271,7 +303,7 @@
         { id: 'id',         index: 'id',         text: 'ID',         type: 'number',  width: 60 },
         { id: 'name',       index: 'name',       text: 'Name',       type: 'string',  flex: 1 },
         { id: 'department', index: 'department', text: 'Department', type: 'string',  width: 140,
-          filterLookup: { options: DEPT_OPTIONS } },
+          filterLookup: { options: DEPT_OPTIONS, multiple: true } },
         { id: 'active',     index: 'active',     text: 'Active',     type: 'boolean', width: 90,
           render: ({ value }) => `<span style="color:${value ? '#27ae60' : '#e74c3c'}">${value ? '✓' : '✗'}</span>` },
         { id: 'salary',     index: 'salary',     text: 'Salary',     type: 'currency', width: 120, currency: 'EUR', minDecimal: 0, maxDecimal: 0 },
@@ -285,6 +317,25 @@
       checkboxColumn: true,
     });
     g5.render('#grid5');
+
+    // ---- Grid 7: HTML escaping ---------------------------------------------
+    const { escapeHtml } = RaccoonTables;
+    const g7 = new RaccoonGrid({
+      columns: [
+        { id: 'sw',   index: 'software',    text: 'Software',    width: 260 },
+        { id: 'desc', index: 'description', text: 'Description', flex: 1,
+          format: ({ value }) => `CVE note: ${value}` },          // plain text → escaped by the grid
+        { id: 'link', index: 'software',    text: 'Link (render)', width: 260,
+          render: ({ value }) => `<a href="#" style="color:#4a90e2">${escapeHtml(value)}</a>` },
+      ],
+      data: [
+        { software: 'Acme Office 365',                               description: 'Remote code execution via crafted file' },
+        { software: '<img src=x onerror="alert(\'XSS in name\')">',   description: '<script>alert("XSS in description")<\/script>' },
+        { software: 'Tom & Jerry <Tools>',                            description: 'Quotes " and \' are fine too' },
+      ],
+      height: 160,
+    });
+    g7.render('#grid7');
 
     // ---- Grid 6: action column with cellOverflow dropdown ------------------
     let _actionMenu = null;

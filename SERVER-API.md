@@ -30,6 +30,15 @@ Questo documento descrive il protocollo di comunicazione tra il plugin **Raccoon
 - Le richieste in volo vengono **cancellate** (`AbortController`) quando parte una nuova richiesta prima del completamento della precedente.
 - Il server deve sempre restituire **solo la pagina corrente** (`start` / `limit`), mai tutti i dati.
 - Il server è responsabile di applicare **tutti** i filtri, l'ordinamento e la ricerca globale ricevuti nella richiesta.
+- Applicare una vista salvata (`setLayout()` o `config.layout` all'avvio) produce **una sola richiesta** che contiene già ordinamento, filtri, raggruppamenti e pagina della vista.
+- Intestazioni HTTP aggiuntive: `serverAdapter.headers` accetta un oggetto fisso oppure una funzione (anche asincrona) valutata **a ogni richiesta** — da usare per valori che cambiano, ad esempio il token CSRF richiesto dalle POST:
+
+```typescript
+serverAdapter: {
+  url: '/api/employees',
+  headers: () => ({ 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')!.getAttribute('content')! }),
+}
+```
 
 ---
 
@@ -161,6 +170,10 @@ Il campo `sign` può assumere uno dei seguenti valori:
 > è la chiave esatta (es. un ID numerico o una stringa normalizzata).
 >
 > Esempio: colonna `role_id` con lookup — il server riceve `{ "index": "role_id", "value": "2", "sign": "==" }`.
+>
+> Con `filterLookup.multiple: true` la filter bar mostra un elenco a caselle di spunta e il filtro usa
+> `sign: "in"` con un **array** di valori: `{ "index": "customer_id", "value": [12, 40], "sign": "in" }`.
+> Deselezionare tutto rimuove il filtro (il server non riceve mai `in` con array vuoto dalla UI).
 
 ### Esempi di `FilterItem`
 
@@ -395,6 +408,7 @@ Il server deve restituire solo le righe dove `status` è `"active"` oppure `"pen
 | `rowGroups` è array vuoto `[]` o assente | Nessun raggruppamento, `groups` nella risposta può essere omesso |
 | `start` >= `total` | Restituire `data: []` con il `total` corretto |
 | `limit` = 0 | Restituire `data: []` (edge case, non dovrebbe avvenire) |
+| Filtro `sign: "in"` | `value` è sempre un array non vuoto (dai filtri lookup a scelta multipla); restituire le righe il cui campo è uguale a uno dei valori |
 | Filtro `sign: "empty"` | Restituire righe dove il campo è `null`, `undefined`, stringa `""` o assente |
 | Filtro `sign: "regex"` con pattern non valido | Comportamento discrezionale del server (ignorare il filtro o restituire errore) |
 | `total` deve essere il conteggio **post-filtro** | Errori qui causano paginazione sbagliata nel client |

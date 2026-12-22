@@ -48,6 +48,7 @@
       display: grid; grid-template-columns: 1fr 1fr; gap: 20px;
     }
     @media (max-width: 900px) { .grids-row { grid-template-columns: 1fr; } }
+    .grids-row > div { min-width: 0; } /* let grid tracks shrink below the table's content width */
     .card-label { font-size: 12px; color: #777; margin-bottom: 6px; font-style: italic; }
 
     /* --- themeVars panel --- */
@@ -101,6 +102,33 @@
     .row-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .page-header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
     .page-header h1 { margin-bottom: 0; }
+
+    /* --- Simulated host app with its own light/dark switch (Bootstrap/Tabler style) --- */
+    #host { border-radius: 8px; padding: 16px; transition: background .2s, color .2s; }
+    #host[data-bs-theme="light"] {
+      background: #fafafa; color: #262626;
+      /* A subset of the variables Tabler 1.8 defines — the tabler grid theme reads them */
+      --tblr-bg-surface: #ffffff;
+      --tblr-body-color: #262626;
+      --tblr-secondary-color: rgba(38, 38, 38, 0.75);
+      --tblr-border-color-translucent: rgba(38, 38, 38, 0.12);
+      --tblr-hover-bg: rgba(38, 38, 38, 0.04);
+      --tblr-primary: oklch(54.6% 0.1724 254.2deg);
+      --tblr-font-sans-serif: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      --tblr-border-radius: 6px;
+    }
+    #host[data-bs-theme="dark"] {
+      background: #171717; color: #e5e5e5;
+      --tblr-bg-surface: #262626;
+      --tblr-body-color: #e5e5e5;
+      --tblr-secondary-color: rgba(229, 229, 229, 0.75);
+      --tblr-border-color-translucent: rgba(255, 255, 255, 0.08);
+      --tblr-hover-bg: rgba(229, 229, 229, 0.05);
+      --tblr-primary: oklch(54.6% 0.1724 254.2deg);
+      --tblr-font-sans-serif: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      --tblr-border-radius: 6px;
+    }
+    .host-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 13px; }
   </style>
 </head>
 <body>
@@ -110,7 +138,8 @@
     <h1>Themes &amp; Custom Theming</h1>
   </div>
   <p class="subtitle">
-    Four built-in themes (Raccoon · Material · Fluent · Tabler) with light/dark variants.
+    Four built-in themes (Raccoon · Material · Fluent · Tabler) with light/dark variants:
+    automatic (OS), forced (<code>dark: true | false</code>) or driven by the host page (<code>dark: 'attribute'</code>).
     Use <code>themeVars</code> to override any CSS token, or combine it with a base theme to extend it.
   </p>
 
@@ -137,6 +166,34 @@
     <div>
       <div class="card-label">Dark variant</div>
       <div id="grid-dark"></div>
+    </div>
+  </div>
+
+  <!-- ── Host-controlled color scheme ── -->
+  <div class="card">
+    <div class="card-title">Color scheme driven by the host page</div>
+    <p style="font-size:12px;color:#555;margin-bottom:12px;line-height:1.6">
+      The box below plays the role of a host application with its own light/dark switch, which sets
+      <code>data-bs-theme</code> on an ancestor of the grids (as Bootstrap and Tabler do).
+      <strong>Left</strong>: Raccoon theme with <code>dark: 'attribute'</code> — follows the attribute live, regardless of the OS setting.
+      <strong>Right</strong>: <code>theme: 'tabler'</code> with <code>dark</code> unset — reads the host's <code>--tblr-*</code>
+      variables, so palette, font, radius and light/dark all come from the host, with no <code>themeVars</code>.
+    </p>
+    <div id="host" data-bs-theme="light">
+      <div class="host-bar">
+        <strong>Host app</strong>
+        <button class="dark-btn" id="host-toggle" onclick="toggleHostTheme()">☀ data-bs-theme="light"</button>
+      </div>
+      <div class="grids-row">
+        <div>
+          <div class="card-label">Raccoon · dark: 'attribute'</div>
+          <div id="grid-attr"></div>
+        </div>
+        <div>
+          <div class="card-label">Tabler · host --tblr-* variables</div>
+          <div id="grid-tblr"></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -266,7 +323,7 @@ const grid2 = new RaccoonGrid({
 
     const COLUMNS = [
       { id: 'id',         index: 'id',         text: 'ID',         type: 'number',   width: 60 },
-      { id: 'name',       index: 'name',       text: 'Name',       type: 'string',   flex: 1 },
+      { id: 'name',       index: 'name',       text: 'Name',       type: 'string',   flex: 1, minWidth: 130 },
       { id: 'department', index: 'department', text: 'Department', type: 'string',   width: 130 },
       { id: 'salary',     index: 'salary',     text: 'Salary',     type: 'currency', width: 110, currency: 'EUR', minDecimal: 0, maxDecimal: 0 },
       { id: 'bonus',      index: 'bonus',      text: 'Bonus',      type: 'currency', width: 100, currency: 'EUR', minDecimal: 0, maxDecimal: 0 },
@@ -293,6 +350,20 @@ const grid2 = new RaccoonGrid({
 
     gridLight.render('#grid-light');
     gridDark.render('#grid-dark');
+
+    // ── Host-controlled scheme ───────────────────────────────────────────────
+    const HOST_CONFIG = { ...BASE_CONFIG, height: 260, pagination: { enabled: true, pageSize: 8 } };
+    new RaccoonGrid({ ...HOST_CONFIG, theme: 'raccoon', dark: 'attribute' }).render('#grid-attr');
+    new RaccoonGrid({ ...HOST_CONFIG, theme: 'tabler' }).render('#grid-tblr');
+
+    function toggleHostTheme() {
+      const host = document.getElementById('host');
+      const next = host.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+      host.setAttribute('data-bs-theme', next);
+      const btn = document.getElementById('host-toggle');
+      btn.textContent = (next === 'dark' ? '🌙' : '☀') + ` data-bs-theme="${next}"`;
+      btn.classList.toggle('active', next === 'dark');
+    }
 
     function setThemeAll(theme) {
       currentTheme = theme;
