@@ -3,7 +3,11 @@
  *
  * All selectors prefixed `rt-` to avoid collisions.
  * Designed for easy theming via CSS custom properties.
- * Supports light + dark mode via @media (prefers-color-scheme: dark).
+ * Color scheme:
+ *   - auto (default): @media (prefers-color-scheme: dark)
+ *   - .rt-dark / .rt-light on the wrapper (and on popups, via theme propagation)
+ *     always win over the media query. The grid sets them from `dark: true|false`,
+ *     or from an ancestor attribute with `dark: 'attribute'` (e.g. data-bs-theme).
  */
 
 /* ============================================================
@@ -48,6 +52,9 @@
 
   --rt-cell-selected-bg: rgba(74, 144, 226, 0.18);
   --rt-cell-selected-border: rgba(74, 144, 226, 0.6);
+
+  --rt-loading-overlay-bg: rgba(255, 255, 255, 0.6);
+  --rt-pinned-shadow: rgba(0, 0, 0, 0.18);
 }
 
 /* Raccoon dark tokens — reused by both auto-dark and explicit .rt-dark */
@@ -66,11 +73,13 @@
     --rt-color-text-secondary: #8a9ab0;
     --rt-color-text-header: #aabace;
     --rt-color-text-group: #cdd6e0;
+    --rt-loading-overlay-bg: rgba(30, 34, 40, 0.65);
+    --rt-pinned-shadow: rgba(0, 0, 0, 0.45);
   }
 }
 
-/* Raccoon explicit dark (dark: true) */
-.rt-wrap.rt-dark:not(.rt-theme-material):not(.rt-theme-fluent) {
+/* Raccoon explicit dark (.rt-dark) — wrapper and propagated popups; beats the media query */
+.rt-dark:not(.rt-theme-material):not(.rt-theme-fluent):not(.rt-theme-tabler) {
   --rt-color-bg: #1e2228;
   --rt-color-bg-alt: #252a31;
   --rt-color-bg-header: #2a3040;
@@ -83,11 +92,17 @@
   --rt-color-text-secondary: #8a9ab0;
   --rt-color-text-header: #aabace;
   --rt-color-text-group: #cdd6e0;
+  --rt-loading-overlay-bg: rgba(30, 34, 40, 0.65);
+  --rt-pinned-shadow: rgba(0, 0, 0, 0.45);
 }
 
-/* Raccoon forced light (dark: false) — overrides OS dark */
+/* Native controls (checkboxes, selects, scrollbars) follow a forced scheme */
+.rt-dark { color-scheme: dark; }
+.rt-light { color-scheme: light; }
+
+/* Raccoon forced light (.rt-light) — overrides OS dark */
 @media (prefers-color-scheme: dark) {
-  .rt-wrap.rt-light:not(.rt-theme-material):not(.rt-theme-fluent) {
+  .rt-light:not(.rt-theme-material):not(.rt-theme-fluent):not(.rt-theme-tabler) {
     --rt-color-bg: #ffffff;
     --rt-color-bg-alt: #f7f8fa;
     --rt-color-bg-header: #f0f2f5;
@@ -100,6 +115,8 @@
     --rt-color-text-secondary: #6b7d91;
     --rt-color-text-header: #3a4a5c;
     --rt-color-text-group: #2c3e50;
+    --rt-loading-overlay-bg: rgba(255, 255, 255, 0.6);
+    --rt-pinned-shadow: rgba(0, 0, 0, 0.18);
   }
 }
 
@@ -397,15 +414,34 @@
   right: 0;
   top: 0;
   bottom: 0;
-  width: 5px;
+  width: 7px;
   cursor: col-resize;
   z-index: 1;
 }
 
-.rt-header-cell-resize-handle:hover,
-body.rt-resizing .rt-header-cell-resize-handle {
+.rt-header-cell-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 2px;
+  background: transparent;
+  transition: background var(--rt-transition);
+}
+
+.rt-header-cell-resize-handle:hover::after {
   background: var(--rt-color-primary);
-  opacity: 0.6;
+}
+
+/* Vertical guide across header + body while a border is dragged */
+.rt-resize-separator {
+  position: absolute;
+  width: 2px;
+  background: var(--rt-color-primary);
+  opacity: 0.75;
+  pointer-events: none;
+  z-index: 150;
 }
 
 body.rt-resizing {
@@ -572,6 +608,51 @@ body.rt-resizing {
 
 .rt-filter-sign-item:hover {
   background: var(--rt-color-bg-hover);
+}
+
+/* ---- Multi-select lookup filter ---- */
+
+.rt-filter-multi-btn {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 2px 4px;
+  font-size: 12px;
+  font-family: var(--rt-font-family);
+  background: transparent;
+  color: var(--rt-color-text-secondary);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.rt-filter-multi-btn:focus-visible {
+  outline: none;
+  border-color: var(--rt-color-border-focus);
+  background: var(--rt-color-bg);
+}
+
+.rt-filter-multi-btn.rt-filter-multi-btn-active {
+  color: var(--rt-color-text);
+  font-weight: 600;
+}
+
+.rt-filter-multi-list {
+  max-height: 280px;
+  overflow-y: auto;
+  font-family: var(--rt-font-family);
+}
+
+.rt-filter-multi-item input {
+  margin: 0;
+  accent-color: var(--rt-color-primary);
+}
+
+.rt-filter-multi-clear {
+  color: var(--rt-color-primary);
 }
 
 /* ============================================================
@@ -793,12 +874,6 @@ body.rt-column-dragging {
   pointer-events: all;
 }
 
-@media (prefers-color-scheme: dark) {
-  .rt-loading {
-    --rt-loading-overlay-bg: rgba(30, 34, 40, 0.65);
-  }
-}
-.rt-wrap.rt-dark .rt-loading { --rt-loading-overlay-bg: rgba(30, 34, 40, 0.65); }
 
 .rt-loading svg {
   color: var(--rt-color-primary);
@@ -1338,14 +1413,14 @@ body.rt-column-dragging {
 .rt-header-cell.rt-header-cell-pinned-left-boundary,
 .rt-filter-bar-cell.rt-filter-bar-cell-pinned-left-boundary,
 .rt-cell.rt-cell-pinned-left-boundary {
-  box-shadow: inset -3px 0 5px -3px rgba(0, 0, 0, 0.18);
+  box-shadow: inset -3px 0 5px -3px var(--rt-pinned-shadow, rgba(0, 0, 0, 0.18));
 }
 
 /* Left-side shadow separator before first right-pinned cell */
 .rt-header-cell.rt-header-cell-pinned-right-boundary,
 .rt-filter-bar-cell.rt-filter-bar-cell-pinned-right-boundary,
 .rt-cell.rt-cell-pinned-right-boundary {
-  box-shadow: inset 3px 0 5px -3px rgba(0, 0, 0, 0.18);
+  box-shadow: inset 3px 0 5px -3px var(--rt-pinned-shadow, rgba(0, 0, 0, 0.18));
 }
 
 /* Pin icon in header */
@@ -1358,19 +1433,6 @@ body.rt-column-dragging {
   flex-shrink: 0;
 }
 
-@media (prefers-color-scheme: dark) {
-  .rt-header-cell.rt-header-cell-pinned-left-boundary,
-  .rt-filter-bar-cell.rt-filter-bar-cell-pinned-left-boundary,
-  .rt-cell.rt-cell-pinned-left-boundary {
-    box-shadow: inset -3px 0 5px -3px rgba(0, 0, 0, 0.45);
-  }
-
-  .rt-header-cell.rt-header-cell-pinned-right-boundary,
-  .rt-filter-bar-cell.rt-filter-bar-cell-pinned-right-boundary,
-  .rt-cell.rt-cell-pinned-right-boundary {
-    box-shadow: inset 3px 0 5px -3px rgba(0, 0, 0, 0.45);
-  }
-}
 
 /* ============================================================
    Utility
@@ -1388,7 +1450,8 @@ body.rt-column-dragging {
 /* --- Material light tokens --- */
 .rt-wrap.rt-theme-material,
 .rt-header-cell-menu.rt-theme-material,
-.rt-filter-sign-list.rt-theme-material {
+.rt-filter-sign-list.rt-theme-material,
+.rt-datepicker-popup.rt-theme-material {
   --rt-font-family: Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
   --rt-font-size: 14px;
   --rt-color-bg: #ffffff;
@@ -1435,7 +1498,8 @@ body.rt-column-dragging {
 @media (prefers-color-scheme: dark) {
   .rt-wrap.rt-theme-material:not(.rt-light),
   .rt-header-cell-menu.rt-theme-material:not(.rt-light),
-  .rt-filter-sign-list.rt-theme-material:not(.rt-light) {
+  .rt-filter-sign-list.rt-theme-material:not(.rt-light),
+  .rt-datepicker-popup.rt-theme-material:not(.rt-light) {
     --rt-color-bg: #121212;
     --rt-color-bg-alt: #1e1e1e;
     --rt-color-bg-header: #272727;
@@ -1463,7 +1527,8 @@ body.rt-column-dragging {
 /* --- Material explicit dark (dark: true) --- */
 .rt-wrap.rt-theme-material.rt-dark,
 .rt-header-cell-menu.rt-theme-material.rt-dark,
-.rt-filter-sign-list.rt-theme-material.rt-dark {
+.rt-filter-sign-list.rt-theme-material.rt-dark,
+.rt-datepicker-popup.rt-theme-material.rt-dark {
   --rt-color-bg: #121212;
   --rt-color-bg-alt: #1e1e1e;
   --rt-color-bg-header: #272727;
@@ -1491,7 +1556,8 @@ body.rt-column-dragging {
 @media (prefers-color-scheme: dark) {
   .rt-wrap.rt-theme-material.rt-light,
   .rt-header-cell-menu.rt-theme-material.rt-light,
-  .rt-filter-sign-list.rt-theme-material.rt-light {
+  .rt-filter-sign-list.rt-theme-material.rt-light,
+  .rt-datepicker-popup.rt-theme-material.rt-light {
     --rt-color-bg: #ffffff;
     --rt-color-bg-alt: #fafafa;
     --rt-color-bg-header: #f5f5f5;
@@ -1523,7 +1589,8 @@ body.rt-column-dragging {
 /* --- Fluent light tokens --- */
 .rt-wrap.rt-theme-fluent,
 .rt-header-cell-menu.rt-theme-fluent,
-.rt-filter-sign-list.rt-theme-fluent {
+.rt-filter-sign-list.rt-theme-fluent,
+.rt-datepicker-popup.rt-theme-fluent {
   --rt-font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --rt-font-size: 14px;
   --rt-color-bg: #ffffff;
@@ -1557,7 +1624,8 @@ body.rt-column-dragging {
 @media (prefers-color-scheme: dark) {
   .rt-wrap.rt-theme-fluent:not(.rt-light),
   .rt-header-cell-menu.rt-theme-fluent:not(.rt-light),
-  .rt-filter-sign-list.rt-theme-fluent:not(.rt-light) {
+  .rt-filter-sign-list.rt-theme-fluent:not(.rt-light),
+  .rt-datepicker-popup.rt-theme-fluent:not(.rt-light) {
     --rt-color-bg: #1f1f1f;
     --rt-color-bg-alt: #272727;
     --rt-color-bg-header: #2b2b2b;
@@ -1585,7 +1653,8 @@ body.rt-column-dragging {
 /* --- Fluent explicit dark (dark: true) --- */
 .rt-wrap.rt-theme-fluent.rt-dark,
 .rt-header-cell-menu.rt-theme-fluent.rt-dark,
-.rt-filter-sign-list.rt-theme-fluent.rt-dark {
+.rt-filter-sign-list.rt-theme-fluent.rt-dark,
+.rt-datepicker-popup.rt-theme-fluent.rt-dark {
   --rt-color-bg: #1f1f1f;
   --rt-color-bg-alt: #272727;
   --rt-color-bg-header: #2b2b2b;
@@ -1613,7 +1682,8 @@ body.rt-column-dragging {
 @media (prefers-color-scheme: dark) {
   .rt-wrap.rt-theme-fluent.rt-light,
   .rt-header-cell-menu.rt-theme-fluent.rt-light,
-  .rt-filter-sign-list.rt-theme-fluent.rt-light {
+  .rt-filter-sign-list.rt-theme-fluent.rt-light,
+  .rt-datepicker-popup.rt-theme-fluent.rt-light {
     --rt-color-bg: #ffffff;
     --rt-color-bg-alt: #fafafa;
     --rt-color-bg-header: #f3f3f3;
@@ -1642,136 +1712,192 @@ body.rt-column-dragging {
    THEME: TABLER
    ============================================================ */
 
-/* --- Tabler light tokens --- */
+/*
+ * The Tabler theme follows Tabler 1.8+: it reads Tabler's own CSS variables (--tblr-*), so on a page
+ * that loads Tabler it adopts the host's palette, font, radius, focus ring and light/dark mode
+ * (data-bs-theme) automatically — no themeVars needed. Each var() carries the stock Tabler 1.8 value
+ * as fallback, so the theme also looks right without Tabler loaded.
+ *  - Colors are mixed with color-mix() on --tblr-primary / --tblr-body-color: the --tblr-*-rgb
+ *    triplets are deprecated and static since Tabler 1.6 (they no longer match the oklch() palette).
+ *  - Header and group backgrounds are mixed opaque: Tabler's fill / tertiary tokens are translucent
+ *    and would show scrolled cells through pinned columns.
+ * Leave `dark` unset to follow the host; `dark: true|false` forces the built-in palette.
+ */
+
+/* --- Tabler tokens (auto: host Tabler variables, light fallbacks) --- */
 .rt-wrap.rt-theme-tabler,
 .rt-header-cell-menu.rt-theme-tabler,
-.rt-filter-sign-list.rt-theme-tabler {
-  --rt-font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --rt-font-size: 13.5px;
-  --rt-color-bg: #ffffff;
-  --rt-color-bg-alt: #f8fafc;
-  --rt-color-bg-header: #f1f5f9;
-  --rt-color-bg-group: #e8edf2;
-  --rt-color-bg-selected: rgba(32, 107, 196, 0.08);
-  --rt-color-bg-hover: rgba(32, 107, 196, 0.05);
-  --rt-color-bg-menu: #ffffff;
-  --rt-color-border: #dce1e7;
-  --rt-color-border-focus: #206bc4;
-  --rt-color-text: #1d273b;
-  --rt-color-text-secondary: #6c7a9c;
-  --rt-color-text-header: #1d273b;
-  --rt-color-text-group: #1d273b;
-  --rt-color-primary: #206bc4;
-  --rt-color-primary-hover: #1558a3;
-  --rt-color-danger: #d63939;
+.rt-filter-sign-list.rt-theme-tabler,
+.rt-datepicker-popup.rt-theme-tabler {
+  --rt-font-family: var(--tblr-font-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif);
+  --rt-font-size: var(--tblr-body-font-size, 0.875rem);
   --rt-row-height: 36px;
   --rt-header-height: 36px;
-  --rt-border-radius: 6px;
-  --rt-shadow-menu: 0 4px 16px rgba(0, 0, 0, 0.12), 0 1px 4px rgba(0, 0, 0, 0.08);
-  --rt-sort-indicator-color: #206bc4;
-  --rt-filter-active-color: #f76707;
-  --rt-cell-selected-bg: rgba(32, 107, 196, 0.08);
-  --rt-cell-selected-border: rgba(32, 107, 196, 0.35);
-  --rt-loading-overlay-bg: rgba(255, 255, 255, 0.72);
+  --rt-border-radius: var(--tblr-border-radius, 6px);
+  --rt-shadow-menu: var(--tblr-shadow-dropdown, 0 16px 24px 2px rgba(0, 0, 0, 0.07), 0 0 0 1px rgba(0, 0, 0, 0.06));
 }
 
-/* Tabler structural */
-.rt-wrap.rt-theme-tabler .rt-header {
-  border-bottom: 2px solid var(--rt-color-border);
+.rt-wrap.rt-theme-tabler,
+.rt-header-cell-menu.rt-theme-tabler,
+.rt-filter-sign-list.rt-theme-tabler,
+.rt-datepicker-popup.rt-theme-tabler {
+  --rt-color-bg: var(--tblr-bg-surface, #ffffff);
+  --rt-color-bg-alt: color-mix(in oklab, var(--tblr-body-color, #262626) 2%, var(--tblr-bg-surface, #ffffff));
+  /* opaque: header / group rows sit under pinned cells, Tabler's fill tokens are translucent */
+  --rt-color-bg-header: color-mix(in oklab, var(--tblr-body-color, #262626) 2%, var(--tblr-bg-surface, #ffffff));
+  --rt-color-bg-group: color-mix(in oklab, var(--tblr-body-color, #262626) 5%, var(--tblr-bg-surface, #ffffff));
+  --rt-color-bg-selected: color-mix(in oklab, var(--tblr-primary, #066fd1) 10%, var(--tblr-bg-surface, #ffffff));
+  --rt-color-bg-hover: var(--tblr-hover-bg, color-mix(in oklab, var(--tblr-body-color, #262626) 4%, transparent));
+  --rt-color-bg-menu: var(--tblr-bg-surface, #ffffff);
+  --rt-color-border: var(--tblr-border-color-translucent, rgba(38, 38, 38, 0.12));
+  --rt-color-border-focus: var(--tblr-focus-ring-color, color-mix(in oklab, #066fd1 50%, #fafafa));
+  --rt-color-text: var(--tblr-body-color, #262626);
+  --rt-color-text-secondary: var(--tblr-secondary-color, #5c5c5c);
+  --rt-color-text-header: var(--tblr-body-color, #262626);
+  --rt-color-text-group: var(--tblr-body-color, #262626);
+  --rt-color-primary: var(--tblr-primary, #066fd1);
+  --rt-color-primary-hover: var(--tblr-primary-darken, #0059b8);
+  --rt-color-danger: var(--tblr-danger, #d33637);
+  --rt-sort-indicator-color: var(--tblr-primary, #066fd1);
+  --rt-filter-active-color: var(--tblr-orange, #c14e00);
+  --rt-cell-selected-bg: color-mix(in oklab, var(--tblr-primary, #066fd1) 12%, transparent);
+  --rt-cell-selected-border: color-mix(in oklab, var(--tblr-primary, #066fd1) 45%, transparent);
+  --rt-loading-overlay-bg: color-mix(in oklab, var(--tblr-bg-surface, #ffffff) 72%, transparent);
+  --rt-pinned-shadow: rgba(0, 0, 0, 0.12);
+}
+
+/* Tabler structural — table header like Tabler's `.table thead th`, dropdowns like `.dropdown-menu` */
+.rt-wrap.rt-theme-tabler .rt-cell,
+.rt-wrap.rt-theme-tabler .rt-header-cell,
+.rt-wrap.rt-theme-tabler .rt-filter-bar-cell {
+  border-right-color: transparent;
 }
 .rt-wrap.rt-theme-tabler .rt-header-cell {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 0.75rem;
+  font-weight: var(--tblr-font-weight-medium, 500);
+  line-height: 1rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--rt-color-text-secondary);
 }
+.rt-wrap.rt-theme-tabler .rt-header-cell:not(.rt-header-cell-checkbox),
+.rt-wrap.rt-theme-tabler .rt-cell {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
 .rt-wrap.rt-theme-tabler .rt-row-group-amount {
-  background: rgba(32, 107, 196, 0.08);
-  color: #206bc4;
+  background: color-mix(in oklab, var(--rt-color-primary) 10%, transparent);
+  color: var(--rt-color-primary);
+}
+.rt-header-cell-menu.rt-theme-tabler,
+.rt-filter-sign-list.rt-theme-tabler {
+  border: 0;
+  padding: 0.25rem 0;
+  min-width: 11rem;
+}
+.rt-header-cell-menu.rt-theme-tabler .rt-header-cell-menu-item,
+.rt-filter-sign-list.rt-theme-tabler .rt-filter-sign-item {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+}
+/* Tabler 1.6+ focus: 2px outline in the focus-ring color */
+.rt-wrap.rt-theme-tabler .rt-filter-field-input:focus,
+.rt-wrap.rt-theme-tabler .rt-filter-field-select:focus,
+.rt-wrap.rt-theme-tabler .rt-filter-multi-btn:focus-visible,
+.rt-wrap.rt-theme-tabler .rt-header-cell-menu-btn:focus-visible,
+.rt-wrap.rt-theme-tabler .rt-pagination-btn:focus-visible {
+  outline: 2px solid var(--rt-color-border-focus);
+  outline-offset: -1px;
 }
 
-/* --- Tabler auto-dark (system preference) --- */
+/* --- Tabler auto-dark (system preference) ---
+ * Host Tabler variables still win (they reflect the host's data-bs-theme);
+ * the dark values below are only fallbacks for pages without Tabler. */
 @media (prefers-color-scheme: dark) {
   .rt-wrap.rt-theme-tabler:not(.rt-light),
   .rt-header-cell-menu.rt-theme-tabler:not(.rt-light),
-  .rt-filter-sign-list.rt-theme-tabler:not(.rt-light) {
-    --rt-color-bg: #1a2232;
-    --rt-color-bg-alt: #232e3c;
-    --rt-color-bg-header: #1f2b3a;
-    --rt-color-bg-group: #172030;
-    --rt-color-bg-selected: rgba(66, 153, 225, 0.12);
-    --rt-color-bg-hover: rgba(255, 255, 255, 0.05);
-    --rt-color-bg-menu: #1f2b3a;
-    --rt-color-border: #2c3a4a;
-    --rt-color-border-focus: #4299e1;
-    --rt-color-text: #c8d8e8;
-    --rt-color-text-secondary: #7a8fa6;
-    --rt-color-text-header: #c8d8e8;
-    --rt-color-text-group: #c8d8e8;
-    --rt-color-primary: #4299e1;
-    --rt-color-primary-hover: #63b3ed;
-    --rt-color-danger: #fc8181;
-    --rt-sort-indicator-color: #4299e1;
-    --rt-filter-active-color: #f6ad55;
-    --rt-cell-selected-bg: rgba(66, 153, 225, 0.12);
-    --rt-cell-selected-border: rgba(66, 153, 225, 0.45);
-    --rt-loading-overlay-bg: rgba(26, 34, 50, 0.72);
+  .rt-filter-sign-list.rt-theme-tabler:not(.rt-light),
+  .rt-datepicker-popup.rt-theme-tabler:not(.rt-light) {
+    --rt-color-bg: var(--tblr-bg-surface, #262626);
+    --rt-color-bg-alt: color-mix(in oklab, var(--tblr-body-color, #e5e5e5) 2%, var(--tblr-bg-surface, #262626));
+    /* opaque: header / group rows sit under pinned cells, Tabler's fill tokens are translucent */
+    --rt-color-bg-header: color-mix(in oklab, var(--tblr-body-color, #e5e5e5) 2%, var(--tblr-bg-surface, #262626));
+    --rt-color-bg-group: color-mix(in oklab, var(--tblr-body-color, #e5e5e5) 5%, var(--tblr-bg-surface, #262626));
+    --rt-color-bg-selected: color-mix(in oklab, var(--tblr-primary, #066fd1) 22%, var(--tblr-bg-surface, #262626));
+    --rt-color-bg-hover: var(--tblr-hover-bg, color-mix(in oklab, var(--tblr-body-color, #e5e5e5) 4%, transparent));
+    --rt-color-bg-menu: var(--tblr-bg-surface, #262626);
+    --rt-color-border: var(--tblr-border-color-translucent, rgba(255, 255, 255, 0.08));
+    --rt-color-border-focus: var(--tblr-focus-ring-color, color-mix(in oklab, #066fd1 75%, #171717));
+    --rt-color-text: var(--tblr-body-color, #e5e5e5);
+    --rt-color-text-secondary: var(--tblr-secondary-color, #b2b2b2);
+    --rt-color-text-header: var(--tblr-body-color, #e5e5e5);
+    --rt-color-text-group: var(--tblr-body-color, #e5e5e5);
+    --rt-color-primary: var(--tblr-primary, #066fd1);
+    --rt-color-primary-hover: var(--tblr-primary-darken, #0059b8);
+    --rt-color-danger: var(--tblr-danger, #d33637);
+    --rt-sort-indicator-color: var(--tblr-primary, #066fd1);
+    --rt-filter-active-color: var(--tblr-orange, #c14e00);
+    --rt-cell-selected-bg: color-mix(in oklab, var(--tblr-primary, #066fd1) 12%, transparent);
+    --rt-cell-selected-border: color-mix(in oklab, var(--tblr-primary, #066fd1) 45%, transparent);
+    --rt-loading-overlay-bg: color-mix(in oklab, var(--tblr-bg-surface, #262626) 72%, transparent);
+    --rt-pinned-shadow: rgba(0, 0, 0, 0.45);
   }
 }
 
-/* --- Tabler explicit dark (dark: true) --- */
+/* --- Tabler explicit dark (dark: true) — built-in Tabler 1.8 dark palette --- */
 .rt-wrap.rt-theme-tabler.rt-dark,
 .rt-header-cell-menu.rt-theme-tabler.rt-dark,
-.rt-filter-sign-list.rt-theme-tabler.rt-dark {
-  --rt-color-bg: #1a2232;
-  --rt-color-bg-alt: #232e3c;
-  --rt-color-bg-header: #1f2b3a;
-  --rt-color-bg-group: #172030;
-  --rt-color-bg-selected: rgba(66, 153, 225, 0.12);
-  --rt-color-bg-hover: rgba(255, 255, 255, 0.05);
-  --rt-color-bg-menu: #1f2b3a;
-  --rt-color-border: #2c3a4a;
-  --rt-color-border-focus: #4299e1;
-  --rt-color-text: #c8d8e8;
-  --rt-color-text-secondary: #7a8fa6;
-  --rt-color-text-header: #c8d8e8;
-  --rt-color-text-group: #c8d8e8;
-  --rt-color-primary: #4299e1;
-  --rt-color-primary-hover: #63b3ed;
-  --rt-color-danger: #fc8181;
-  --rt-sort-indicator-color: #4299e1;
-  --rt-filter-active-color: #f6ad55;
-  --rt-cell-selected-bg: rgba(66, 153, 225, 0.12);
-  --rt-cell-selected-border: rgba(66, 153, 225, 0.45);
-  --rt-loading-overlay-bg: rgba(26, 34, 50, 0.72);
+.rt-filter-sign-list.rt-theme-tabler.rt-dark,
+.rt-datepicker-popup.rt-theme-tabler.rt-dark {
+  --rt-color-bg: #262626;
+  --rt-color-bg-alt: #2a2a2a;
+  --rt-color-bg-header: #2a2a2a;
+  --rt-color-bg-group: #2f2f2f;
+  --rt-color-bg-selected: #1d3d5e;
+  --rt-color-bg-hover: rgba(229, 229, 229, 0.05);
+  --rt-color-bg-menu: #262626;
+  --rt-color-border: rgba(255, 255, 255, 0.08);
+  --rt-color-border-focus: #0858a1;
+  --rt-color-text: #e5e5e5;
+  --rt-color-text-secondary: #b2b2b2;
+  --rt-color-text-header: #e5e5e5;
+  --rt-color-text-group: #e5e5e5;
+  --rt-color-primary: #066fd1;
+  --rt-color-primary-hover: #3b8ae0;
+  --rt-color-danger: #d33637;
+  --rt-sort-indicator-color: #066fd1;
+  --rt-filter-active-color: #c14e00;
+  --rt-cell-selected-bg: rgba(6, 111, 209, 0.12);
+  --rt-cell-selected-border: rgba(6, 111, 209, 0.45);
+  --rt-loading-overlay-bg: rgba(38, 38, 38, 0.72);
+  --rt-pinned-shadow: rgba(0, 0, 0, 0.45);
 }
 
-/* --- Tabler forced light (dark: false) override --- */
-@media (prefers-color-scheme: dark) {
-  .rt-wrap.rt-theme-tabler.rt-light,
-  .rt-header-cell-menu.rt-theme-tabler.rt-light,
-  .rt-filter-sign-list.rt-theme-tabler.rt-light {
-    --rt-color-bg: #ffffff;
-    --rt-color-bg-alt: #f8fafc;
-    --rt-color-bg-header: #f1f5f9;
-    --rt-color-bg-group: #e8edf2;
-    --rt-color-bg-selected: rgba(32, 107, 196, 0.08);
-    --rt-color-bg-hover: rgba(32, 107, 196, 0.05);
-    --rt-color-bg-menu: #ffffff;
-    --rt-color-border: #dce1e7;
-    --rt-color-border-focus: #206bc4;
-    --rt-color-text: #1d273b;
-    --rt-color-text-secondary: #6c7a9c;
-    --rt-color-text-header: #1d273b;
-    --rt-color-text-group: #1d273b;
-    --rt-color-primary: #206bc4;
-    --rt-color-primary-hover: #1558a3;
-    --rt-color-danger: #d63939;
-    --rt-sort-indicator-color: #206bc4;
-    --rt-filter-active-color: #f76707;
-    --rt-cell-selected-bg: rgba(32, 107, 196, 0.08);
-    --rt-cell-selected-border: rgba(32, 107, 196, 0.35);
-    --rt-loading-overlay-bg: rgba(255, 255, 255, 0.72);
-  }
+/* --- Tabler forced light (dark: false) — built-in palette, beats host variables and OS dark --- */
+.rt-wrap.rt-theme-tabler.rt-light,
+.rt-header-cell-menu.rt-theme-tabler.rt-light,
+.rt-filter-sign-list.rt-theme-tabler.rt-light,
+.rt-datepicker-popup.rt-theme-tabler.rt-light {
+  --rt-color-bg: #ffffff;
+  --rt-color-bg-alt: #fbfbfb;
+  --rt-color-bg-header: #fbfbfb;
+  --rt-color-bg-group: #f5f5f5;
+  --rt-color-bg-selected: #e7f0fa;
+  --rt-color-bg-hover: rgba(38, 38, 38, 0.04);
+  --rt-color-bg-menu: #ffffff;
+  --rt-color-border: rgba(38, 38, 38, 0.12);
+  --rt-color-border-focus: #82b5e8;
+  --rt-color-text: #262626;
+  --rt-color-text-secondary: #5c5c5c;
+  --rt-color-text-header: #262626;
+  --rt-color-text-group: #262626;
+  --rt-color-primary: #066fd1;
+  --rt-color-primary-hover: #0059b8;
+  --rt-color-danger: #d33637;
+  --rt-sort-indicator-color: #066fd1;
+  --rt-filter-active-color: #c14e00;
+  --rt-cell-selected-bg: rgba(6, 111, 209, 0.12);
+  --rt-cell-selected-border: rgba(6, 111, 209, 0.45);
+  --rt-loading-overlay-bg: rgba(255, 255, 255, 0.72);
+  --rt-pinned-shadow: rgba(0, 0, 0, 0.12);
 }

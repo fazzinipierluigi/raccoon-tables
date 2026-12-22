@@ -21,6 +21,7 @@ import { div } from '../utils/dom.js';
 import { svg } from '../utils/svg.js';
 import { formatCurrency, formatDate, formatDatetime, formatNumber } from '../utils/format.js';
 import { renderBoolean, renderOrder } from '../utils/render.js';
+import { escapeHtml } from '../utils/escape.js';
 
 type Grid = RaccoonGrid<Record<string, unknown>>;
 
@@ -67,12 +68,14 @@ export const BodyMixin = {
           existingEl.style.transform = `translateY(${i * rowHeight}px)`;
           // Sync selection state — store may have changed (e.g. selectAll) without row recreation
           existingEl.classList.toggle(cls.rowSelected, item.$selected === true);
+          if (existingEl.hasAttribute('aria-selected')) existingEl.setAttribute('aria-selected', String(item.$selected === true));
           const cb = existingEl.querySelector<HTMLInputElement>(`.${cls.cellCheckbox} input`);
           if (cb) cb.checked = item.$selected === true;
           // Sync group expander icon — expand/collapse changes item.expanded without row recreation
           if (item.$isGroupRow) {
             const expander = existingEl.querySelector<HTMLElement>(`.${cls.rowGroupExpander}`);
             if (expander) expander.innerHTML = item.expanded ? svg.sortDesc : svg.chevronRight;
+            existingEl.setAttribute('aria-expanded', String(!!item.expanded));
           }
           continue;
         }
@@ -96,6 +99,8 @@ export const BodyMixin = {
     const rowEl = div(cls.row);
     rowEl.dataset['rowIndex'] = String(rowIndex);
     rowEl.dataset['id'] = item.id;
+    rowEl.setAttribute('role', 'row');
+    if (this.config.checkboxColumn) rowEl.setAttribute('aria-selected', String(item.$selected === true));
 
     const selectedCls = item.$selected ? ` ${cls.rowSelected}` : '';
     if (selectedCls) rowEl.classList.add(cls.rowSelected);
@@ -123,8 +128,10 @@ export const BodyMixin = {
       checkEl.style.display = 'flex';
       checkEl.style.alignItems = 'center';
       checkEl.style.justifyContent = 'center';
+      checkEl.setAttribute('role', 'gridcell');
       const input = document.createElement('input');
       input.type = 'checkbox';
+      input.setAttribute('aria-label', this._locale.selectRow);
       input.checked = item.$selected === true;
       input.addEventListener('click', (e) => e.stopPropagation());
       input.addEventListener('change', () => this.selectRow(item, input.checked));
@@ -155,6 +162,8 @@ export const BodyMixin = {
     rowEl.dataset['rowIndex'] = String(rowIndex);
     rowEl.dataset['id'] = item.id;
     rowEl.dataset['group'] = item.$rowGroupValue!;
+    rowEl.setAttribute('role', 'row');
+    rowEl.setAttribute('aria-expanded', String(!!item.expanded));
 
     const rowHeight = this.config.rowHeight ?? 32;
     rowEl.style.height = `${rowHeight}px`;
@@ -167,6 +176,7 @@ export const BodyMixin = {
     // Expander icon — indent applied here so the checkbox (if present) always sits at left:0
     const expanderEl = div(cls.rowGroupExpander);
     expanderEl.style.marginLeft = `${indent}px`;
+    expanderEl.setAttribute('aria-hidden', 'true');
     expanderEl.innerHTML = item.expanded
       ? svg.sortDesc
       : svg.chevronRight;
@@ -178,11 +188,13 @@ export const BodyMixin = {
 
     // Group label
     const labelEl = div(cls.rowGroupLabel);
+    labelEl.setAttribute('role', 'gridcell');
     labelEl.textContent = item.$rowDisplayGroupValue ?? item.$rowGroupValue ?? '';
     rowEl.appendChild(labelEl);
 
     // Amount badge
     const amountEl = div(cls.rowGroupAmount);
+    amountEl.setAttribute('role', 'gridcell');
     amountEl.textContent = String(item.amount ?? item.childrenAmount ?? 0);
     rowEl.appendChild(amountEl);
 
@@ -190,6 +202,7 @@ export const BodyMixin = {
     for (const col of this.visibleColumns) {
       if (col.summaryRenderer && item.$agValues?.[col.index!] !== undefined) {
         const agEl = div(cls.cellGroupAg);
+        agEl.setAttribute('role', 'gridcell');
         agEl.style.left = `${this.getColumnLeft(col)}px`;
         agEl.style.width = `${col.width ?? this.config.defaultColumnWidth ?? 100}px`;
         const agParams: CellParams = {
@@ -210,8 +223,10 @@ export const BodyMixin = {
     // Checkbox selection for group rows
     if (this.config.checkboxColumn) {
       const checkEl = div(cls.cellCheckbox);
+      checkEl.setAttribute('role', 'gridcell');
       const input = document.createElement('input');
       input.type = 'checkbox';
+      input.setAttribute('aria-label', this._locale.selectRow);
       input.checked = item.$selected === true || item.selectedStatus === 'full';
       input.indeterminate = item.selectedStatus === 'partly';
       input.addEventListener('click', (e) => e.stopPropagation());
@@ -238,6 +253,7 @@ export const BodyMixin = {
 
   createCell(this: Grid, item: GridItem, col: ColumnDef, rowIndex: number): HTMLElement {
     const cellEl = div(cls.cell);
+    cellEl.setAttribute('role', 'gridcell');
     cellEl.dataset['index'] = col.index ?? '';
     cellEl.dataset['colId'] = col.id;
 
@@ -319,19 +335,25 @@ export const BodyMixin = {
     return cellEl;
   },
 
+  /**
+   * HTML for a cell without a custom `render`.
+   * Everything derived from data or from `column.format` is HTML-escaped: `format`
+   * returns plain text. Only the built-in boolean/order renderers emit markup,
+   * and they never embed the raw value.
+   */
   getCellDisplayValue(this: Grid, params: CellParams): string {
     const { value, column } = params;
 
-    if (column.format) return column.format(params);
+    if (column.format) return escapeHtml(column.format(params));
 
     switch (column.type) {
-      case 'currency': return formatCurrency(params);
-      case 'number': return String(value == null ? '' : formatNumber(value, params.maxDecimal ?? 0));
+      case 'currency': return escapeHtml(formatCurrency(params));
+      case 'number': return escapeHtml(value == null ? '' : formatNumber(value, params.maxDecimal ?? 0));
       case 'boolean': return renderBoolean(params);
-      case 'date': return formatDate(value);
-      case 'datetime': return formatDatetime(value);
+      case 'date': return escapeHtml(formatDate(value));
+      case 'datetime': return escapeHtml(formatDatetime(value));
       case 'order': return renderOrder(params);
-      default: return String(value ?? '');
+      default: return escapeHtml(value);
     }
   },
 

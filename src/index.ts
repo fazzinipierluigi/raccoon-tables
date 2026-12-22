@@ -33,12 +33,17 @@ export type {
   RowSelectionChangeParams,
   ColumnChangeParams,
   ThemeVars,
+  DarkMode,
+  LookupConfig,
+  LookupOption,
   RaccoonEventMap,
 } from './types.js';
 
 // Formatters (useful in custom render callbacks)
 export { formatCurrency, formatDate, formatNumber } from './utils/format.js';
 export { renderBoolean, renderOrder } from './utils/render.js';
+// Escaping (use inside `render` / `summaryRenderer`, which return raw HTML)
+export { escapeHtml } from './utils/escape.js';
 
 // Localisation
 export type { RaccoonLocale } from './utils/i18n.js';

@@ -42,6 +42,7 @@ import type {
   GridLayout,
   GridColumnLayout,
   ThemeVars,
+  DarkMode,
   RaccoonEventMap,
 } from './types.js';
 import { Store } from './core/Store.js';
@@ -109,6 +110,11 @@ export class RaccoonGrid<T extends RowData = RowData> {
   _resizeStartWidth = 0;
   _resizeCol: ColumnDef | undefined;
   _resizeHeaderCell: HTMLElement | undefined;
+  /** 'nextColumn' mode: the neighbour that gives/takes the width. */
+  _resizeNextCol: ColumnDef | undefined;
+  _resizeStartNextWidth = 0;
+  /** Vertical guide line shown across the grid while dragging a border. */
+  _resizeSeparator: HTMLElement | undefined;
 
   // ---- menu/list state ----
   _activeHeaderMenu: HTMLElement | undefined;
@@ -140,8 +146,11 @@ export class RaccoonGrid<T extends RowData = RowData> {
   _windowScrollHandler: (() => void) | undefined;
   _windowResizeHandler: (() => void) | undefined;
 
+  // ---- color scheme (dark: 'attribute') ----
+  _darkObserver: MutationObserver | undefined;
+
   // ---- debounced server request (created per-instance) ----
-  _triggerServerRequest: () => void;
+  _triggerServerRequest: (() => void) & { cancel: () => void };
 
   constructor(config: GridConfig<T>) {
     this.config = config;
@@ -196,14 +205,15 @@ export class RaccoonGrid<T extends RowData = RowData> {
     if (!container) throw new Error(`[RaccoonGrid] Container "${containerEl}" not found`);
 
     this.el = div(cls.wrap);
+    this.el.setAttribute('role', 'grid');
+    if (this.config.ariaLabel) this.el.setAttribute('aria-label', this.config.ariaLabel);
+    if (this.config.checkboxColumn) this.el.setAttribute('aria-multiselectable', 'true');
     if (this.config.cls) this.el.classList.add(...this.config.cls.split(' ').filter(Boolean));
     if (this.config.style) Object.assign(this.el.style, this.config.style);
 
     if (this.config.theme === 'material') this.el.classList.add('rt-theme-material');
     else if (this.config.theme === 'fluent') this.el.classList.add('rt-theme-fluent');
     else if (this.config.theme === 'tabler') this.el.classList.add('rt-theme-tabler');
-    if (this.config.dark === true) this.el.classList.add('rt-dark');
-    else if (this.config.dark === false) this.el.classList.add('rt-light');
     if (this._pageScrollMode) this.el.classList.add(cls.pageScroll);
     if (this.config.themeVars) {
       for (const [key, val] of Object.entries(this.config.themeVars)) {
@@ -233,15 +243,18 @@ export class RaccoonGrid<T extends RowData = RowData> {
 
     // Body
     this.bodyEl = div(cls.body);
+    this.bodyEl.setAttribute('role', 'rowgroup');
     this.el.appendChild(this.bodyEl);
 
     // Fake scroll spacer (sets total scrollable height for virtual scroll)
     this.fakeScrollEl = div(cls.fakeScroll);
+    this.fakeScrollEl.setAttribute('aria-hidden', 'true');
     this.bodyEl.appendChild(this.fakeScrollEl);
 
     // Loading overlay
     this.loadingEl = div(cls.loading);
     this.loadingEl.innerHTML = svg.loading;
+    this.loadingEl.setAttribute('aria-hidden', 'true');
     this.loadingEl.style.display = 'none';
     this.el.appendChild(this.loadingEl);
 
@@ -252,6 +265,8 @@ export class RaccoonGrid<T extends RowData = RowData> {
     }
 
     container.appendChild(this.el);
+    // After attaching: 'attribute' mode looks up the ancestor chain
+    this._applyColorScheme();
 
     // Prepare columns
     this.prepareColumns();
@@ -291,7 +306,12 @@ export class RaccoonGrid<T extends RowData = RowData> {
       this.renderRowGroupBar();
     }
 
-    if (this.config.serverAdapter) {
+    if (this.config.layout) {
+      // Saved view: applies columns + sort/filter/groups/pagination; in server mode
+      // this issues the single initial request with those parameters.
+      this._currentPage = this.config.pagination?.page ?? 1;
+      this.setLayout(this.config.layout);
+    } else if (this.config.serverAdapter) {
       this._doServerRequest();
     } else if (this.config.pagination?.enabled) {
       // Apply initial pagination slice before first render
@@ -408,16 +428,44 @@ export class RaccoonGrid<T extends RowData = RowData> {
     this._emit('raccoon:refresh', { grid: this });
   }
 
-  setTheme(theme: 'raccoon' | 'material' | 'fluent' | 'tabler', dark?: boolean): void {
+  setTheme(theme: 'raccoon' | 'material' | 'fluent' | 'tabler', dark?: DarkMode): void {
     if (!this.el) return;
-    this.el.classList.remove('rt-theme-material', 'rt-theme-fluent', 'rt-theme-tabler', 'rt-dark', 'rt-light');
+    this.el.classList.remove('rt-theme-material', 'rt-theme-fluent', 'rt-theme-tabler');
     if (theme === 'material') this.el.classList.add('rt-theme-material');
     else if (theme === 'fluent') this.el.classList.add('rt-theme-fluent');
     else if (theme === 'tabler') this.el.classList.add('rt-theme-tabler');
-    if (dark === true) this.el.classList.add('rt-dark');
-    else if (dark === false) this.el.classList.add('rt-light');
     this.config.theme = theme;
     this.config.dark = dark;
+    this._applyColorScheme();
+  }
+
+  /**
+   * Sync rt-dark / rt-light on the wrapper with `config.dark`.
+   * In 'attribute' mode, reads `config.darkAttribute` (default data-bs-theme) from the
+   * nearest ancestor that has it — or <html> — and keeps watching it for changes.
+   */
+  _applyColorScheme(): void {
+    this._darkObserver?.disconnect();
+    this._darkObserver = undefined;
+    if (!this.el) return;
+
+    const set = (dark: boolean | undefined) => {
+      this.el?.classList.toggle('rt-dark', dark === true);
+      this.el?.classList.toggle('rt-light', dark === false);
+    };
+
+    const mode = this.config.dark;
+    if (mode !== 'attribute') {
+      set(mode);
+      return;
+    }
+
+    const attr = this.config.darkAttribute ?? 'data-bs-theme';
+    const source = this.el.parentElement?.closest<HTMLElement>(`[${attr}]`) ?? document.documentElement;
+    const read = () => set(source.getAttribute(attr) === 'dark');
+    read();
+    this._darkObserver = new MutationObserver(read);
+    this._darkObserver.observe(source, { attributes: true, attributeFilter: [attr] });
   }
 
   setThemeVars(vars: ThemeVars | undefined): void {
@@ -458,6 +506,9 @@ export class RaccoonGrid<T extends RowData = RowData> {
       this._windowResizeHandler = undefined;
     }
     this.scroller.detach();
+    this._darkObserver?.disconnect();
+    this._darkObserver = undefined;
+    this._triggerServerRequest.cancel();
     this.serverAdapter?.cancel();
     this.el?.remove();
     this.el = null;
@@ -506,7 +557,10 @@ export class RaccoonGrid<T extends RowData = RowData> {
     for (const lc of layout.columns) {
       const col = this.columnsById[lc.id];
       if (!col) continue;
-      if (lc.width !== undefined) col.width = lc.width;
+      if (lc.width !== undefined) {
+        col.width = lc.width;
+        col.$baseWidth = lc.width;
+      }
       col.pinned = lc.pinned;
       col.hidden = lc.hidden ?? false;
     }
@@ -525,6 +579,13 @@ export class RaccoonGrid<T extends RowData = RowData> {
       c.pinned === 'left' ? 0 : c.pinned === 'right' ? 2 : 1;
     this.visibleColumns.sort((a, b) => pinOrder(a) - pinOrder(b));
     this.scroller.setColumns(this.visibleColumns);
+
+    // Server mode: sort / filters / groups / pagination become request state —
+    // apply them to the store as-is, then issue exactly ONE server request.
+    if (this.store.serverMode) {
+      this._setLayoutServer(layout);
+      return;
+    }
 
     // 4. Reset data transforms
     this.store.sorters = [];
@@ -579,6 +640,42 @@ export class RaccoonGrid<T extends RowData = RowData> {
     }
 
     if (this.config.rowGroupBar) this.renderRowGroupBar();
+  }
+
+  /** setLayout() tail for server mode: update request state, re-render chrome, fetch once. */
+  _setLayoutServer(layout: GridLayout): void {
+    // Drop any pending debounced request so only the request below goes out
+    this._triggerServerRequest.cancel();
+    this.serverAdapter?.cancel();
+
+    this.store.sorters = [];
+    for (const s of layout.sort ?? []) {
+      const col = this.columnsById[s.columnId];
+      if (col) this.store.sorters.push({ column: col, dir: s.dir });
+    }
+
+    this.store.filters = [];
+    for (const f of layout.filters ?? []) {
+      const col = this.columnsById[f.columnId];
+      if (col) this.store.filters.push({ column: col, value: f.value, sign: f.sign });
+    }
+
+    this.store.rowGroups = [...(layout.rowGroups ?? [])];
+    this.store.expandedGroups = {};
+    this.store.groupsChildren = {};
+
+    if (layout.pagination && this.config.pagination?.enabled) {
+      this._pageSize = layout.pagination.pageSize;
+      this._currentPage = layout.pagination.page;
+    }
+
+    this.clearRows();
+    this.renderHeader();
+    if (this.config.filterBar) this.updateFilterBarCells();
+    if (this.config.rowGroupBar) this.renderRowGroupBar();
+
+    this._doServerRequest();
+    if (this.config.pagination?.enabled) this._renderPagination();
   }
 
   // -------------------------------------------------------------------------
@@ -728,8 +825,8 @@ export class RaccoonGrid<T extends RowData = RowData> {
     const navWrap = div(cls.paginationNav);
 
     // First + Prev (always)
-    navWrap.appendChild(this._createPageBtn(svg.pageFirst, () => this._goToPage(1), page === 1));
-    navWrap.appendChild(this._createPageBtn(svg.pagePrev, () => this._goToPage(page - 1), page === 1));
+    navWrap.appendChild(this._createPageBtn(svg.pageFirst, () => this._goToPage(1), page === 1, this._locale.firstPageLabel));
+    navWrap.appendChild(this._createPageBtn(svg.pagePrev, () => this._goToPage(page - 1), page === 1, this._locale.prevPageLabel));
 
     if (hasKnownTotal && totalPages !== null) {
       // Sliding window numbered buttons
@@ -744,6 +841,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
           const btn = this._createPageBtn(String(pNum), () => this._goToPage(pNum), false);
           btn.classList.add(cls.paginationPageNum);
           if (pNum === page) {
+            btn.setAttribute('aria-current', 'page');
             btn.classList.add(cls.paginationPageActive);
             btn.disabled = true;
           }
@@ -760,18 +858,20 @@ export class RaccoonGrid<T extends RowData = RowData> {
 
     // Next + Last
     const nextDisabled = hasKnownTotal && totalPages !== null && page === totalPages;
-    navWrap.appendChild(this._createPageBtn(svg.pageNext, () => this._goToPage(page + 1), nextDisabled));
+    navWrap.appendChild(this._createPageBtn(svg.pageNext, () => this._goToPage(page + 1), nextDisabled, this._locale.nextPageLabel));
     if (hasKnownTotal && totalPages !== null) {
-      navWrap.appendChild(this._createPageBtn(svg.pageLast, () => this._goToPage(totalPages), page === totalPages));
+      navWrap.appendChild(this._createPageBtn(svg.pageLast, () => this._goToPage(totalPages), page === totalPages, this._locale.lastPageLabel));
     }
 
     wrap.appendChild(navWrap);
     this.paginationEl.appendChild(wrap);
   }
 
-  _createPageBtn(iconHtml: string, onClick: () => void, disabled: boolean): HTMLButtonElement {
+  _createPageBtn(iconHtml: string, onClick: () => void, disabled: boolean, ariaLabel?: string): HTMLButtonElement {
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.classList.add(cls.paginationBtn);
+    if (ariaLabel) btn.setAttribute('aria-label', ariaLabel);
     btn.innerHTML = iconHtml;
     btn.disabled = disabled;
     if (!disabled) btn.addEventListener('click', onClick);
@@ -866,10 +966,12 @@ export class RaccoonGrid<T extends RowData = RowData> {
 
   _showLoading(): void {
     if (this.loadingEl) this.loadingEl.style.display = 'flex';
+    this.el?.setAttribute('aria-busy', 'true');
   }
 
   _hideLoading(): void {
     if (this.loadingEl) this.loadingEl.style.display = 'none';
+    this.el?.removeAttribute('aria-busy');
   }
 
   // -------------------------------------------------------------------------
@@ -924,6 +1026,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
   showFilterSignList(_col: ColumnDef, _btn: HTMLElement, _cb: (sign: FilterSign) => void): void { throw new Error('mixin not applied'); }
   _createBooleanFilterSelect(_col: ColumnDef): HTMLElement { throw new Error('mixin not applied'); }
   _createLookupFilterSelect(_col: ColumnDef): HTMLElement { throw new Error('mixin not applied'); }
+  _createMultiLookupFilter(_col: ColumnDef): HTMLElement { throw new Error('mixin not applied'); }
   _createDateFilterField(_col: ColumnDef): HTMLElement { throw new Error('mixin not applied'); }
 
   prepareColumns(): void { throw new Error('mixin not applied'); }
@@ -935,6 +1038,9 @@ export class RaccoonGrid<T extends RowData = RowData> {
   moveColumn(_fromColId: string, _toColId: string): void { throw new Error('mixin not applied'); }
   setColumnWidth(_colId: string, _width: number): void { throw new Error('mixin not applied'); }
   applyFlexColumns(): void { throw new Error('mixin not applied'); }
+  _materializeColumnWidths(): void { throw new Error('mixin not applied'); }
+  _applyColumnWidthsLive(): void { throw new Error('mixin not applied'); }
+  _positionResizeSeparator(): void { throw new Error('mixin not applied'); }
   pinColumn(_colId: string, _pin: 'left' | 'right' | false): void { throw new Error('mixin not applied'); }
 
   selectRow(_item: GridItem, _selected: boolean): void { throw new Error('mixin not applied'); }

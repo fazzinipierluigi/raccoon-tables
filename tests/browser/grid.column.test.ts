@@ -159,10 +159,11 @@ describe('grid: setColumnWidth', () => {
 
     const bLeftBefore = getCellLeftValues(container, 'b')[0];
 
-    grid.setColumnWidth('col-a', 300); // was 150, now 300 → col-b shifts right by 150
+    // Columns are stretched to fill the 800px grid, so col-a is not 150px here;
+    // after setColumnWidth col-b must start exactly where the new col-a ends.
+    grid.setColumnWidth('col-a', 300);
     await waitFor(() => getCellLeftValues(container, 'b')[0] !== bLeftBefore);
 
-    const bLeftAfter = getCellLeftValues(container, 'b')[0];
-    expect(bLeftAfter).toBe(bLeftBefore + 150);
+    expect(getCellLeftValues(container, 'b')[0]).toBe(300);
   });
 });

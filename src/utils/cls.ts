@@ -54,6 +54,13 @@ export const cls = {
   filterFieldSelect:         'rt-filter-field-select',
   filterSignList:            'rt-filter-sign-list',
   filterSignItem:            'rt-filter-sign-item',
+  filterMulti:               'rt-filter-multi',
+  resizeSeparator:           'rt-resize-separator',
+  filterMultiBtn:            'rt-filter-multi-btn',
+  filterMultiBtnActive:      'rt-filter-multi-btn-active',
+  filterMultiList:           'rt-filter-multi-list',
+  filterMultiItem:           'rt-filter-multi-item',
+  filterMultiClear:          'rt-filter-multi-clear',
 
   // Body
   body:                      'rt-body',

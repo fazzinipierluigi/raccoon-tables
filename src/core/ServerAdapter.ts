@@ -79,7 +79,8 @@ export class ServerAdapter {
     if (this.abortController) {
       this.abortController.abort();
     }
-    this.abortController = new AbortController();
+    const controller = new AbortController();
+    this.abortController = controller;
     this.loading = true;
 
     const cfg = this.config;
@@ -91,9 +92,14 @@ export class ServerAdapter {
 
     try {
       const method = cfg.method ?? 'POST';
+      // Resolved per request so dynamic values (CSRF token, auth) are always fresh
+      const extraHeaders = typeof cfg.headers === 'function'
+        ? await cfg.headers()
+        : cfg.headers;
+      if (controller.signal.aborted) return; // superseded while resolving headers
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-        ...cfg.headers,
+        ...extraHeaders,
       };
 
       let url = cfg.url;
@@ -110,7 +116,7 @@ export class ServerAdapter {
         method,
         headers,
         body,
-        signal: this.abortController.signal,
+        signal: controller.signal,
         credentials: cfg.credentials ?? 'same-origin',
       });
 
@@ -125,14 +131,15 @@ export class ServerAdapter {
         ? cfg.parseResponse(raw)
         : this._normalizeResponse(raw);
 
+      if (controller.signal.aborted) return; // superseded by a newer request
       this.loading = false;
       this.abortController = null;
       callback(normalized);
 
     } catch (err) {
-      if ((err as Error).name === 'AbortError') return; // cancelled, not an error
+      if ((err as Error).name === 'AbortError' || controller.signal.aborted) return; // cancelled, not an error
       this.loading = false;
-      this.abortController = null;
+      if (this.abortController === controller) this.abortController = null;
       cfg.onError?.(err as Error);
     }
   }

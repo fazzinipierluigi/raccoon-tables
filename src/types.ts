@@ -34,6 +34,9 @@ export interface GridItem extends RowData {
 /** Column value type. Controls sort algorithm, filter operators, and default render. */
 export type ColumnType = 'string' | 'number' | 'boolean' | 'currency' | 'date' | 'datetime' | 'order';
 
+/** Color scheme mode: forced dark/light, OS-driven (undefined) or host-attribute driven. */
+export type DarkMode = boolean | 'attribute';
+
 /** Sort direction. */
 export type SortDir = 'ASC' | 'DESC';
 
@@ -70,7 +73,7 @@ export interface LookupOption {
 /**
  * Lookup (dropdown) filter configuration for a column.
  * When set, the filter bar shows a `<select>` instead of a text input.
- * The filter always uses exact-match (`==`) comparison.
+ * Single-select uses exact-match (`==`); `multiple: true` uses `in` with an array value.
  *
  * Supply either `options` (static array) or `url` (AJAX).
  */
@@ -90,6 +93,12 @@ export interface LookupConfig {
   nameField?: string;
   /** Extra query params appended to the AJAX URL. */
   params?: Record<string, string>;
+  /**
+   * Allow selecting several options. The filter bar shows a checkbox list and the
+   * grid applies an `in` filter whose value is the array of selected option values.
+   * In server mode the request carries `{ index, sign: 'in', value: [...] }`.
+   */
+  multiple?: boolean;
 }
 
 /** Row group sort order. */
@@ -253,11 +262,24 @@ export interface ColumnDef<T extends RowData = RowData> {
   dataIndex?: boolean;
 
   // ---- Callbacks ----
-  /** Custom cell renderer. Returns an HTML string. */
+  /**
+   * Custom cell renderer. Returns an HTML string that is inserted **unescaped**.
+   *
+   * ⚠ Security: escaping is the responsibility of whoever writes this callback.
+   * Wrap every data value with `escapeHtml()` (exported by the package) before
+   * concatenating it into markup, or untrusted data can execute script.
+   */
   render?: (params: CellParams<T>) => string;
-  /** Value formatter (used as display value; overrides default type formatting). */
+  /**
+   * Value formatter. Returns **plain text**: the grid HTML-escapes the result.
+   * Overrides default type formatting. Use `render` if you need markup.
+   */
   format?: (params: CellParams<T>) => string;
-  /** Custom summary/aggregation renderer for group rows. */
+  /**
+   * Custom summary/aggregation renderer for group rows. Returns an HTML string
+   * that is inserted **unescaped** — escaping is the responsibility of whoever
+   * writes this callback (see `render`).
+   */
   summaryRenderer?: (params: CellParams<T>) => string;
   /** Custom value getter. Return the raw value used for sorting, filtering, and display. */
   getter?: (params: Pick<CellParams<T>, 'item' | 'column'>) => unknown;
@@ -274,6 +296,12 @@ export interface ColumnDef<T extends RowData = RowData> {
 
   // ---- Internal (do not set) ----
   sort?: SortDir;
+  /**
+   * Declared width the layout is computed from (internal). `width` is the rendered
+   * width, which may be stretched to fill the grid; keeping the two apart stops
+   * repeated layouts from compounding the stretch.
+   */
+  $baseWidth?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -365,8 +393,13 @@ export interface ServerAdapterConfig {
   url: string;
   /** HTTP method. Default: 'POST'. */
   method?: 'GET' | 'POST';
-  /** Fixed HTTP headers merged into every request. */
-  headers?: Record<string, string>;
+  /**
+   * HTTP headers merged into every request.
+   * Either a fixed object, or a function called **on every request** (sync or async) —
+   * use the function form for values that change, e.g. a CSRF token read from a
+   * cookie or `<meta>` tag at request time.
+   */
+  headers?: Record<string, string> | (() => Record<string, string> | Promise<Record<string, string>>);
   /**
    * Transform outgoing params before they are sent.
    * Useful for renaming fields to match your API schema.
@@ -466,10 +499,27 @@ export interface GridConfig<T extends RowData = RowData> {
   /** Visual theme. Default: 'raccoon'. */
   theme?: 'raccoon' | 'material' | 'fluent' | 'tabler';
   /**
-   * Color scheme. `true` = dark, `false` = light, `undefined` = follow OS preference.
-   * Default: undefined (auto).
+   * Color scheme.
+   * - `undefined` (default): follow the OS (`prefers-color-scheme`). With
+   *   `theme: 'tabler'` on a page that loads Tabler, follows the host's Tabler variables.
+   * - `true` / `false`: force dark / light; always wins over the media query.
+   * - `'attribute'`: follow an attribute on the nearest ancestor that has it (or `<html>`),
+   *   e.g. `data-bs-theme="dark"`. Changes are observed live. See `darkAttribute`.
    */
-  dark?: boolean;
+  dark?: DarkMode;
+  /**
+   * Attribute read when `dark: 'attribute'`. The grid is dark when its value is `"dark"`,
+   * light otherwise. Default: `'data-bs-theme'`.
+   */
+  darkAttribute?: string;
+  /**
+   * Initial layout (saved view), applied during render() exactly like setLayout().
+   * In server mode the first request already carries its sort/filters/groups/page,
+   * so no extra request is made.
+   */
+  layout?: GridLayout;
+  /** Accessible name for the grid (`aria-label` on the root element, which has role="grid"). */
+  ariaLabel?: string;
   /** Extra CSS class(es) on the root element. */
   cls?: string;
   /** Inline style applied to the root element. */
@@ -529,6 +579,15 @@ export interface GridConfig<T extends RowData = RowData> {
   // ---- Column features ----
   /** Allow column resize. Default: true. */
   columnResize?: boolean;
+  /**
+   * How dragging a column border behaves (same model as DevExtreme DataGrid):
+   * - `'nextColumn'` (default): width moves between the column and the next one; the
+   *   total stays the same and the grid always fills its container. The last column has
+   *   no resize handle.
+   * - `'widget'`: only the dragged column changes; the table gets wider or narrower
+   *   (horizontal scroll when it overflows). Columns are not stretched to fill.
+   */
+  columnResizingMode?: 'nextColumn' | 'widget';
   /** Allow column drag-reorder. Default: true. */
   columnDrag?: boolean;
   /** Allow column hide via header menu. Default: true. */
@@ -593,7 +652,7 @@ export interface RaccoonEventMap {
   'raccoon:filter':           { grid: object; filters: Array<{ columnId: string; value: unknown; sign: FilterSign }> };
   /** Row selection has changed. */
   'raccoon:selectionChange':  { grid: object; selected: object[]; deselected: object[]; all: object[] };
-  /** A column has been resized (fires once on mouseup, not continuously). */
+  /** A column has been resized (fires once on mouseup, not continuously; once per changed column). */
   'raccoon:columnResize':     { grid: object; columnId: string; width: number };
   /** A column has been drag-reordered. */
   'raccoon:columnMove':       { grid: object; columnId: string; fromIndex: number; toIndex: number };
@@ -651,7 +710,7 @@ export interface RaccoonGridPublicAPI<T extends RowData = RowData> {
   destroy(): void;
 
   // Theme
-  setTheme(theme: 'raccoon' | 'material' | 'fluent' | 'tabler', dark?: boolean): void;
+  setTheme(theme: 'raccoon' | 'material' | 'fluent' | 'tabler', dark?: DarkMode): void;
   setThemeVars(vars: ThemeVars | undefined): void;
 
   // Layout
@@ -690,7 +749,7 @@ export declare class RaccoonGrid<T extends RowData = RowData> implements Raccoon
   reConfigRowGroups(groups: string[]): void;
   refresh(): void;
   destroy(): void;
-  setTheme(theme: 'raccoon' | 'material' | 'fluent' | 'tabler', dark?: boolean): void;
+  setTheme(theme: 'raccoon' | 'material' | 'fluent' | 'tabler', dark?: DarkMode): void;
   setThemeVars(vars: ThemeVars | undefined): void;
   pinColumn(colId: string, pin: 'left' | 'right' | false): void;
   getLayout(): GridLayout;

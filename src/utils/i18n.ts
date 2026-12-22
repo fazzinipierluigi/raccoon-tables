@@ -33,6 +33,17 @@ export interface RaccoonLocale {
   filterAll: string;
   filterLoading: string;
   filterError: string;
+  /** Multi-select lookup summary. Use literal {count}. */
+  filterSelectedCount: string;
+
+  // Accessibility labels
+  columnMenu: string;
+  selectRow: string;
+  selectAllRows: string;
+  firstPageLabel: string;
+  prevPageLabel: string;
+  nextPageLabel: string;
+  lastPageLabel: string;
 
   // Column menu
   sortAsc: string;
@@ -67,6 +78,14 @@ const LOCALES: Record<string, RaccoonLocale> = {
     filterAll: '— All —',
     filterLoading: 'Loading…',
     filterError: 'Error loading',
+    filterSelectedCount: '{count} selected',
+    columnMenu: 'Column menu',
+    selectRow: 'Select row',
+    selectAllRows: 'Select all rows',
+    firstPageLabel: 'First page',
+    prevPageLabel: 'Previous page',
+    nextPageLabel: 'Next page',
+    lastPageLabel: 'Last page',
     sortAsc: 'Sort ASC',
     sortDesc: 'Sort DESC',
     clearSort: 'Clear Sort',
@@ -95,6 +114,14 @@ const LOCALES: Record<string, RaccoonLocale> = {
     filterAll: '— Tutti —',
     filterLoading: 'Caricamento…',
     filterError: 'Errore di caricamento',
+    filterSelectedCount: '{count} selezionati',
+    columnMenu: 'Menu colonna',
+    selectRow: 'Seleziona riga',
+    selectAllRows: 'Seleziona tutte le righe',
+    firstPageLabel: 'Prima pagina',
+    prevPageLabel: 'Pagina precedente',
+    nextPageLabel: 'Pagina successiva',
+    lastPageLabel: 'Ultima pagina',
     sortAsc: 'Ordina ASC',
     sortDesc: 'Ordina DESC',
     clearSort: 'Rimuovi ordinamento',
@@ -123,6 +150,14 @@ const LOCALES: Record<string, RaccoonLocale> = {
     filterAll: '— Todos —',
     filterLoading: 'Cargando…',
     filterError: 'Error al cargar',
+    filterSelectedCount: '{count} seleccionados',
+    columnMenu: 'Menú de columna',
+    selectRow: 'Seleccionar fila',
+    selectAllRows: 'Seleccionar todas las filas',
+    firstPageLabel: 'Primera página',
+    prevPageLabel: 'Página anterior',
+    nextPageLabel: 'Página siguiente',
+    lastPageLabel: 'Última página',
     sortAsc: 'Ordenar ASC',
     sortDesc: 'Ordenar DESC',
     clearSort: 'Quitar orden',
@@ -151,6 +186,14 @@ const LOCALES: Record<string, RaccoonLocale> = {
     filterAll: '— Tous —',
     filterLoading: 'Chargement…',
     filterError: 'Erreur de chargement',
+    filterSelectedCount: '{count} sélectionnés',
+    columnMenu: 'Menu de colonne',
+    selectRow: 'Sélectionner la ligne',
+    selectAllRows: 'Sélectionner toutes les lignes',
+    firstPageLabel: 'Première page',
+    prevPageLabel: 'Page précédente',
+    nextPageLabel: 'Page suivante',
+    lastPageLabel: 'Dernière page',
     sortAsc: 'Trier ASC',
     sortDesc: 'Trier DESC',
     clearSort: 'Supprimer le tri',
@@ -179,6 +222,14 @@ const LOCALES: Record<string, RaccoonLocale> = {
     filterAll: '— Alle —',
     filterLoading: 'Laden…',
     filterError: 'Ladefehler',
+    filterSelectedCount: '{count} ausgewählt',
+    columnMenu: 'Spaltenmenü',
+    selectRow: 'Zeile auswählen',
+    selectAllRows: 'Alle Zeilen auswählen',
+    firstPageLabel: 'Erste Seite',
+    prevPageLabel: 'Vorherige Seite',
+    nextPageLabel: 'Nächste Seite',
+    lastPageLabel: 'Letzte Seite',
     sortAsc: 'Aufsteigend',
     sortDesc: 'Absteigend',
     clearSort: 'Sortierung aufheben',

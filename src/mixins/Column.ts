@@ -13,6 +13,14 @@ type Grid = RaccoonGrid<Record<string, unknown>>;
 
 let _colSeed = 0;
 
+/** Default minimum width for a column (overridable per column with `minWidth`). */
+export const MIN_COL_WIDTH = 20;
+
+export const minColumnWidth = (col: ColumnDef): number => col.minWidth ?? MIN_COL_WIDTH;
+
+export const resizingMode = (grid: Grid): 'nextColumn' | 'widget' =>
+  grid.config.columnResizingMode ?? 'nextColumn';
+
 const pinOrder = (col: ColumnDef): number =>
   col.pinned === 'left' ? 0 : col.pinned === 'right' ? 2 : 1;
 
@@ -22,8 +30,6 @@ export const ColumnMixin = {
     this.columnsById = {};
     this.allColumns = [];
     this.visibleColumns = [];
-
-    const defaultW = this.config.defaultColumnWidth ?? 100;
 
     for (const col of this.config.columns) {
       const prepared = this.prepareColumn(col);
@@ -143,7 +149,12 @@ export const ColumnMixin = {
   setColumnWidth(this: Grid, colId: string, width: number): void {
     const col = this.columnsById[colId];
     if (!col) return;
-    col.width = width;
+    const w = Math.max(minColumnWidth(col), width);
+    this._materializeColumnWidths();
+    col.flex = undefined;
+    col.width = w;
+    col.$baseWidth = w;
+    this.scroller.setColumns(this.visibleColumns);
     this.clearRows();
     this.renderHeader();
     this.renderVisibleRows();
@@ -161,37 +172,61 @@ export const ColumnMixin = {
     this._emit('raccoon:columnPin', { grid: this, columnId: colId, pin: col.pinned });
   },
 
-  // Apply flex sizing to fill remaining space
+  /**
+   * Compute rendered column widths from declared ones (`$baseWidth`).
+   *  - flex columns share the space left by fixed columns;
+   *  - without flex columns, in 'nextColumn' mode fixed columns are stretched
+   *    proportionally so the grid fills its container (like a 100%-wide fixed table);
+   *  - in 'widget' mode fixed columns keep their declared width.
+   * Always starts from `$baseWidth`, so calling it repeatedly never compounds.
+   */
   applyFlexColumns(this: Grid): void {
     if (!this.bodyEl) return;
+    const defaultW = this.config.defaultColumnWidth ?? 100;
+    const cols = this.visibleColumns;
+    for (const c of cols) {
+      if (!c.flex && c.$baseWidth === undefined) c.$baseWidth = c.width ?? defaultW;
+    }
+
     const totalWidth = this.bodyEl.clientWidth - (this.config.checkboxColumn ? 40 : 0);
     if (totalWidth <= 0) return;
-    const defaultW = this.config.defaultColumnWidth ?? 100;
-    const flexCols = this.visibleColumns.filter(c => c.flex);
-    const fixedCols = this.visibleColumns.filter(c => !c.flex);
-    const fixedWidth = fixedCols.reduce((s, c) => s + (c.width ?? defaultW), 0);
+
+    const flexCols = cols.filter(c => c.flex);
+    const fixedCols = cols.filter(c => !c.flex);
+    const fixedWidth = fixedCols.reduce((s, c) => s + c.$baseWidth!, 0);
+
+    for (const c of fixedCols) c.width = c.$baseWidth;
 
     if (flexCols.length) {
       const totalFlex = flexCols.reduce((s, c) => s + (typeof c.flex === 'number' ? c.flex : 1), 0);
-      const remaining = Math.max(0, totalWidth - fixedWidth);
+      let remaining = Math.max(0, totalWidth - fixedWidth);
+      let flexLeft = totalFlex;
       for (const col of flexCols) {
         const flex = typeof col.flex === 'number' ? col.flex : 1;
-        col.width = Math.max(20, Math.floor((remaining * flex) / totalFlex));
+        // Last flex column takes the rounding remainder so the row fills exactly
+        const w = flexLeft === flex ? remaining : Math.floor((remaining * flex) / flexLeft);
+        col.width = Math.max(minColumnWidth(col), w);
+        remaining -= w;
+        flexLeft -= flex;
       }
-    } else if (fixedWidth > 0 && fixedWidth < totalWidth && fixedCols.length > 0) {
-      // No flex columns: scale all columns proportionally to fill the container
+    } else if (resizingMode(this) === 'nextColumn' && fixedWidth > 0 && fixedWidth < totalWidth) {
       const scale = totalWidth / fixedWidth;
       let remaining = totalWidth;
-      for (let i = 0; i < fixedCols.length; i++) {
-        const col = fixedCols[i];
-        if (i === fixedCols.length - 1) {
-          col.width = Math.max(20, remaining);
-        } else {
-          const newW = Math.max(20, Math.floor((col.width ?? defaultW) * scale));
-          col.width = newW;
-          remaining -= newW;
-        }
-      }
+      fixedCols.forEach((col, i) => {
+        const w = i === fixedCols.length - 1 ? remaining : Math.floor(col.$baseWidth! * scale);
+        col.width = Math.max(minColumnWidth(col), w);
+        remaining -= w;
+      });
+    }
+  },
+
+  /**
+   * Freeze the current rendered widths as declared widths. Called when the user starts a
+   * resize so the stretch factor becomes exactly 1 and nothing jumps on release.
+   */
+  _materializeColumnWidths(this: Grid): void {
+    for (const c of this.visibleColumns) {
+      if (!c.flex) c.$baseWidth = c.width ?? this.config.defaultColumnWidth ?? 100;
     }
   },
 };

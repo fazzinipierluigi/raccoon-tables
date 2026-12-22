@@ -8,7 +8,7 @@
  */
 
 import type { RaccoonGrid } from '../RaccoonGrid.js';
-import type { ColumnDef, FilterSign } from '../types.js';
+import type { ColumnDef, FilterSign, LookupConfig, LookupOption } from '../types.js';
 import { cls } from '../utils/cls.js';
 import { div, input } from '../utils/dom.js';
 import { TEXT_TO_SIGN, SIGN_TO_TEXT } from '../utils/misc.js';
@@ -18,20 +18,53 @@ import { createDatePicker } from '../utils/datepicker.js';
 
 type Grid = RaccoonGrid<Record<string, unknown>>;
 
+/** Per-widget refresh callbacks for multi-select lookup filters (used by updateFilterBarCells). */
+export const MULTI_LOOKUP_SYNC = new WeakMap<HTMLElement, () => void>();
+
+/** Resolve a lookup's options: static list, or fetched from `lookup.url`. */
+export function loadLookupOptions(lookup: LookupConfig): Promise<LookupOption[]> {
+  if (lookup.options) return Promise.resolve(lookup.options);
+  if (!lookup.url) return Promise.resolve([]);
+
+  const vf = lookup.valueField ?? 'value';
+  const nf = lookup.nameField ?? 'name';
+  let url = lookup.url;
+  if (lookup.params) {
+    const q = new URLSearchParams(lookup.params).toString();
+    url += (url.includes('?') ? '&' : '?') + q;
+  }
+
+  return fetch(url)
+    .then(r => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })
+    .then((data: unknown) => {
+      const rows: unknown[] = Array.isArray(data) ? data : ((data as Record<string, unknown>).data as unknown[] ?? []);
+      return rows.map(r => ({
+        value: (r as Record<string, unknown>)[vf],
+        name: String((r as Record<string, unknown>)[nf] ?? ''),
+      }));
+    });
+}
+
 export const FilterMixin = {
   filter(this: Grid, column: ColumnDef, value: unknown, sign: FilterSign = '=', onePerColumn = false): void {
     if (!this._emit('raccoon:beforeFilter', { grid: this, columnId: column.id, value, sign })) return;
 
     if (this.config.serverAdapter) {
       if (!column.id) return;
+      const isValueless = sign === 'T' || sign === 'F' || sign === 'empty' || sign === '!empty' || sign === '+' || sign === '-';
+      const isEmpty = value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
       const existing = this.store.filters.find(f => f.column.id === column.id && (onePerColumn || f.sign === sign));
-      if (existing) {
+      if (existing && isEmpty && !isValueless) {
+        this.store.filters = this.store.filters.filter(f => f !== existing);
+      } else if (existing) {
         existing.value = value;
         existing.sign = sign;
       } else {
         if (onePerColumn) this.store.filters = this.store.filters.filter(f => f.column.id !== column.id);
-        const _isValueless = sign === 'T' || sign === 'F' || sign === 'empty' || sign === '!empty' || sign === '+' || sign === '-';
-        if (value !== null && value !== '' || _isValueless) this.store.filters.push({ column, value, sign });
+        if (!isEmpty || isValueless) this.store.filters.push({ column, value, sign });
       }
       this._triggerServerRequest();
       this.renderHeader();
@@ -94,7 +127,9 @@ export const FilterMixin = {
 
     // Lookup columns → select driven by static options or AJAX
     if (col.filterLookup) {
-      return this._createLookupFilterSelect(col);
+      return col.filterLookup.multiple
+        ? this._createMultiLookupFilter(col)
+        : this._createLookupFilterSelect(col);
     }
 
     // Date / Datetime columns → sign picker + calendar date picker
@@ -241,23 +276,8 @@ export const FilterMixin = {
       sel.appendChild(loading);
       sel.disabled = true;
 
-      const vf = lookup.valueField ?? 'value';
-      const nf = lookup.nameField ?? 'name';
-
-      let url = lookup.url;
-      if (lookup.params) {
-        const q = new URLSearchParams(lookup.params as Record<string, string>).toString();
-        url += (url.includes('?') ? '&' : '?') + q;
-      }
-
-      fetch(url)
-        .then(r => r.json())
-        .then((data: unknown) => {
-          const rows: unknown[] = Array.isArray(data) ? data : ((data as Record<string, unknown>).data as unknown[] ?? []);
-          const options = rows.map(r => ({
-            value: (r as Record<string, unknown>)[vf],
-            name: String((r as Record<string, unknown>)[nf] ?? ''),
-          }));
+      loadLookupOptions(lookup)
+        .then(options => {
           addOptions(options);
           sel.disabled = false;
         })
@@ -279,6 +299,144 @@ export const FilterMixin = {
     });
 
     wrapper.appendChild(sel);
+    return wrapper;
+  },
+
+  /**
+   * Multi-select lookup filter: a button that opens a checkbox list.
+   * Applies an `in` filter whose value is the array of selected option values
+   * (sent as-is to the server in server mode). Empty selection clears the filter.
+   */
+  _createMultiLookupFilter(this: Grid, col: ColumnDef): HTMLElement {
+    const wrapper = div([cls.filterFieldWrap, cls.filterMulti]);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = cls.filterMultiBtn;
+    btn.setAttribute('aria-haspopup', 'listbox');
+    btn.setAttribute('aria-expanded', 'false');
+    wrapper.appendChild(btn);
+
+    const lookup = col.filterLookup!;
+    let options: LookupOption[] | null = lookup.options ?? null;
+    let loadError = false;
+
+    const selectedValues = (): unknown[] => {
+      const f = this.store.filters.find(x => x.column.id === col.id);
+      if (!f) return [];
+      return Array.isArray(f.value) ? f.value : (f.value == null ? [] : [f.value]);
+    };
+
+    const sync = () => {
+      const sel = selectedValues();
+      const placeholder = col.filterPlaceholder ?? this._locale.filterAll;
+      if (!sel.length) {
+        btn.textContent = placeholder;
+      } else if (sel.length === 1) {
+        const opt = options?.find(o => String(o.value) === String(sel[0]));
+        btn.textContent = opt ? opt.name : String(sel[0]);
+      } else {
+        btn.textContent = this._locale.filterSelectedCount.replace('{count}', String(sel.length));
+      }
+      btn.title = btn.textContent;
+      btn.classList.toggle(cls.filterMultiBtnActive, sel.length > 0);
+    };
+    MULTI_LOOKUP_SYNC.set(wrapper, sync);
+
+    if (!options && lookup.url) {
+      loadLookupOptions(lookup)
+        .then(o => { options = o; sync(); })
+        .catch(() => { loadError = true; });
+    }
+
+    const apply = (values: unknown[]) => {
+      if (values.length) this.filter(col, values, 'in', true);
+      else this.clearFilter(col);
+      sync();
+    };
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this._activeFilterSignList && !this._activeFilterSignList.isConnected) {
+        this._activeFilterSignList = undefined;
+      }
+      if (this._activeFilterSignList) {
+        const wasMine = this._activeFilterSignList.dataset['colId'] === col.id;
+        this._activeFilterSignList.remove();
+        this._activeFilterSignList = undefined;
+        btn.setAttribute('aria-expanded', 'false');
+        if (wasMine) return;
+      }
+
+      const list = div([cls.filterSignList, cls.filterMultiList]);
+      list.dataset['colId'] = col.id;
+      list.setAttribute('role', 'listbox');
+      list.setAttribute('aria-multiselectable', 'true');
+      this._propagateTheme(list);
+
+      if (!options) {
+        const msg = div(cls.filterSignItem);
+        msg.textContent = loadError ? this._locale.filterError : this._locale.filterLoading;
+        list.appendChild(msg);
+      } else {
+        const current = new Set(selectedValues().map(v => String(v)));
+        for (const opt of options) {
+          const item = document.createElement('label');
+          item.className = `${cls.filterSignItem} ${cls.filterMultiItem}`;
+          item.setAttribute('role', 'option');
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = current.has(String(opt.value));
+          item.setAttribute('aria-selected', String(cb.checked));
+          const text = document.createElement('span');
+          text.textContent = opt.name;
+          cb.addEventListener('change', () => {
+            item.setAttribute('aria-selected', String(cb.checked));
+            const next = selectedValues().filter(v => String(v) !== String(opt.value));
+            if (cb.checked) next.push(opt.value);
+            apply(next);
+          });
+          item.appendChild(cb);
+          item.appendChild(text);
+          list.appendChild(item);
+        }
+        if (current.size) {
+          const sep = div(cls.headerCellMenuSeparator);
+          list.appendChild(sep);
+          const clear = div([cls.filterSignItem, cls.filterMultiClear]);
+          clear.setAttribute('role', 'button');
+          clear.textContent = this._locale.filterClear;
+          clear.addEventListener('click', () => {
+            apply([]);
+            list.remove();
+            this._activeFilterSignList = undefined;
+            btn.setAttribute('aria-expanded', 'false');
+          });
+          list.appendChild(clear);
+        }
+      }
+
+      document.body.appendChild(list);
+      const rect = btn.getBoundingClientRect();
+      list.style.position = 'fixed';
+      list.style.top = `${rect.bottom}px`;
+      list.style.zIndex = '9999';
+      const lw = list.offsetWidth;
+      list.style.left = `${Math.max(0, Math.min(rect.left, window.innerWidth - lw - 4))}px`;
+      this._activeFilterSignList = list;
+      btn.setAttribute('aria-expanded', 'true');
+
+      const close = (ev: MouseEvent) => {
+        if (!list.contains(ev.target as Node) && ev.target !== btn) {
+          list.remove();
+          if (this._activeFilterSignList === list) this._activeFilterSignList = undefined;
+          btn.setAttribute('aria-expanded', 'false');
+          document.removeEventListener('mousedown', close);
+        }
+      };
+      setTimeout(() => document.addEventListener('mousedown', close), 0);
+    });
+
+    sync();
     return wrapper;
   },
 
