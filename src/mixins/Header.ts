@@ -11,6 +11,7 @@
 
 import type { RaccoonGrid } from '../RaccoonGrid.js';
 import type { ColumnDef, ColumnGroup } from '../types.js';
+import { isGroupable, isHideable } from '../utils/columnRules.js';
 import { cls } from '../utils/cls.js';
 import { div, span } from '../utils/dom.js';
 import { svg } from '../utils/svg.js';
@@ -561,14 +562,14 @@ export const HeaderMixin = {
       }
     }
 
-    if (this.config.columnHide !== false) {
+    if (this.config.columnHide !== false && isHideable(col)) {
       items.push({
         text: loc.hideColumn,
         action: () => { this.hideColumn(col.id); this.closeHeaderCellMenu(); },
       });
     }
 
-    if (this.config.rowGroupBar) {
+    if (this.config.rowGroupBar && col.index && isGroupable(col)) {
       const isGrouped = this.store.rowGroups.includes(col.index!);
       items.push({
         text: isGrouped ? loc.removeGroup : loc.groupBy,

@@ -7,6 +7,7 @@
 
 import type { RaccoonGrid } from '../RaccoonGrid.js';
 import type { ColumnDef } from '../types.js';
+import { isHideable, warn } from '../utils/columnRules.js';
 import { generateUID } from '../utils/misc.js';
 
 type Grid = RaccoonGrid<Record<string, unknown>>;
@@ -109,6 +110,10 @@ export const ColumnMixin = {
   hideColumn(this: Grid, colId: string): void {
     const col = this.columnsById[colId];
     if (!col || col.hidden) return;
+    if (!isHideable(col)) {
+      warn(`hideColumn: column "${colId}" has hideable: false — ignored.`);
+      return;
+    }
     col.hidden = true;
 
     const idx = this.visibleColumns.indexOf(col);

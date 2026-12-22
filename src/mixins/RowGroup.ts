@@ -6,6 +6,7 @@
  * Delegates to Store for data manipulation, then re-renders.
  */
 
+import { filterGroupable, isGroupable } from '../utils/columnRules.js';
 import type { RaccoonGrid } from '../RaccoonGrid.js';
 import type { GridItem } from '../types.js';
 
@@ -54,7 +55,22 @@ export const RowGroupMixin = {
   },
 
   reConfigRowGroups(this: Grid, rowGroups: string[]): void {
-    this.store.reConfigRowGroups(rowGroups);
+    const groups = filterGroupable(rowGroups, this.allColumns, 'reConfigRowGroups');
+
+    // Server mode: row groups are request state — the server returns the grouped page.
+    if (this.store.serverMode) {
+      this.store.rowGroups = groups;
+      this.store.expandedGroups = {};
+      this.store.groupsChildren = {};
+      this._currentPage = 1;
+      this.renderHeader();
+      if (this.config.rowGroupBar) this.renderRowGroupBar();
+      this._triggerServerRequest();
+      this._emit('raccoon:rowGroupChange', { grid: this, rowGroups: [...groups] });
+      return;
+    }
+
+    this.store.reConfigRowGroups(groups);
     this.renderHeader();
 
     if (this.config.pagination?.enabled) {
@@ -75,6 +91,7 @@ export const RowGroupMixin = {
 
   addGroupToBar(this: Grid, index: string): void {
     if (this.store.rowGroups.includes(index)) return;
+    if (!isGroupable(this.allColumns.find(c => c.index === index))) return;
     const newGroups = [...this.store.rowGroups, index];
     this.reConfigRowGroups(newGroups);
   },

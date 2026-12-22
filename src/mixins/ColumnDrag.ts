@@ -8,6 +8,7 @@
 
 import type { RaccoonGrid } from '../RaccoonGrid.js';
 import type { ColumnDef } from '../types.js';
+import { isGroupable } from '../utils/columnRules.js';
 import { cls } from '../utils/cls.js';
 import { div } from '../utils/dom.js';
 
@@ -39,6 +40,7 @@ export const ColumnDragMixin = {
     let dragging = false;
     let ghostEl: HTMLElement | null = null;
     let dropTargetId: string | null = null;
+    const canGroup = !!col.index && isGroupable(col);
 
     const onMove = (ev: MouseEvent) => {
       if (!dragging && Math.abs(ev.clientX - startX) > 5) {
@@ -70,8 +72,8 @@ export const ColumnDragMixin = {
         }
       }
 
-      // Also check if over row group bar
-      if (this.rowGroupBarEl) {
+      // Also check if over row group bar (only groupable columns can be dropped there)
+      if (this.rowGroupBarEl && canGroup) {
         const barRect = this.rowGroupBarEl.getBoundingClientRect();
         const overBar = ev.clientX >= barRect.left && ev.clientX <= barRect.right
           && ev.clientY >= barRect.top && ev.clientY <= barRect.bottom;
@@ -97,7 +99,7 @@ export const ColumnDragMixin = {
       if (!dragging) return;
 
       // Drop on row group bar
-      if (this.rowGroupBarEl) {
+      if (this.rowGroupBarEl && canGroup) {
         const barRect = this.rowGroupBarEl.getBoundingClientRect();
         const overBar = ev.clientX >= barRect.left && ev.clientX <= barRect.right
           && ev.clientY >= barRect.top && ev.clientY <= barRect.bottom;

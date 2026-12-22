@@ -216,6 +216,13 @@ export interface ColumnDef<T extends RowData = RowData> {
   // ---- Visibility ----
   /** Start hidden. */
   hidden?: boolean;
+  /**
+   * Whether the user can hide this column. Default: true.
+   * With `false`: no "Hide column" menu item, `hideColumn(id)` does nothing (console warning) and a
+   * layout (`config.layout` / `setLayout()`) marking it `hidden: true` is ignored for this column.
+   * A column declared with `hidden: true` still starts hidden and can be shown.
+   */
+  hideable?: boolean;
   /** Pin column to left or right edge. Pinned-left columns are sorted first; pinned-right last. */
   pinned?: 'left' | 'right';
 
@@ -228,6 +235,12 @@ export interface ColumnDef<T extends RowData = RowData> {
   resizable?: boolean;
   /** Allow column drag-reorder. Default: true. */
   draggable?: boolean;
+  /**
+   * Whether the user can group rows by this column (needs `rowGroupBar` for the UI). Default: true.
+   * With `false`: no "Group by" menu item, the header cannot be dropped on the group bar, and
+   * `config.rowGroups`, `reConfigRowGroups()` and layouts drop this column's index (console warning).
+   */
+  groupable?: boolean;
   /** Show column header context menu. Default: true. Pass `false` to disable. */
   menuItems?: boolean;
   // ---- Style ----

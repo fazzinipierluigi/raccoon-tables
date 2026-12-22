@@ -48,6 +48,7 @@ import type {
 import { Store } from './core/Store.js';
 import { Scroller } from './core/Scroller.js';
 import { ServerAdapter } from './core/ServerAdapter.js';
+import { filterGroupable, isHideable, warn } from './utils/columnRules.js';
 import { cls } from './utils/cls.js';
 import { div } from './utils/dom.js';
 import { svg } from './utils/svg.js';
@@ -166,7 +167,16 @@ export class RaccoonGrid<T extends RowData = RowData> {
     // Store
     this.store = new Store({
       data: (config.data as GridItem[] | undefined) ?? [],
-      rowGroups: config.rowGroups ?? [],
+      rowGroups: filterGroupable(
+        config.rowGroups ?? [],
+        // same index derivation as prepareColumn(): columns are not prepared yet here
+        config.columns.map(c => ({
+          id: c.id ?? '',
+          groupable: c.groupable,
+          index: c.index ?? (c.render ? undefined : String(c.text ?? '').toLowerCase()),
+        })),
+        'config.rowGroups',
+      ),
       rowGroupExpanded: config.rowGroupExpanded ?? [],
       aggregations: config.aggregations,
       defaultRowGroupSort: config.defaultRowGroupSort,
@@ -562,7 +572,12 @@ export class RaccoonGrid<T extends RowData = RowData> {
         col.$baseWidth = lc.width;
       }
       col.pinned = lc.pinned;
-      col.hidden = lc.hidden ?? false;
+      if (lc.hidden && !isHideable(col)) {
+        warn(`setLayout: column "${col.id}" has hideable: false — hidden: true ignored.`);
+        col.hidden = false;
+      } else {
+        col.hidden = lc.hidden ?? false;
+      }
     }
 
     // 2. Reorder allColumns to match layout column order
@@ -614,7 +629,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
 
     // 7. Apply row groups
     if (layout.rowGroups !== undefined && !this.store.serverMode) {
-      this.store.reConfigRowGroups(layout.rowGroups);
+      this.store.reConfigRowGroups(filterGroupable(layout.rowGroups, this.allColumns, 'setLayout'));
     } else if (!layout.sort?.length && !layout.filters?.length) {
       this.store.displayedData = undefined;
       this.store.updateIndexes();
@@ -660,7 +675,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
       if (col) this.store.filters.push({ column: col, value: f.value, sign: f.sign });
     }
 
-    this.store.rowGroups = [...(layout.rowGroups ?? [])];
+    this.store.rowGroups = filterGroupable(layout.rowGroups ?? [], this.allColumns, 'setLayout');
     this.store.expandedGroups = {};
     this.store.groupsChildren = {};
 
