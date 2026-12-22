@@ -6,6 +6,8 @@
 
 Questo documento descrive il protocollo di comunicazione tra il plugin **Raccoon Tables** e il server quando viene usata la modalità server-side (`serverAdapter`). È pensato per chi deve implementare il lato server (controller, repository, DTO) in qualsiasi linguaggio.
 
+> Su Laravel il protocollo è già implementato da [laraccoon_datasource](https://github.com/fazzinipierluigi/laraccoon_datasource) (Eloquent / Query Builder); per salvare i layout delle griglie c'è [laraccoon_layouts](https://github.com/fazzinipierluigi/laraccoon_layouts).
+
 ---
 
 ## Indice

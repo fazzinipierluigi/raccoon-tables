@@ -3,6 +3,29 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.1.0] - 2026-12-22
+
+### Added
+
+- Column option `groupable` (default `true`). With `false`: no "Group by" item in the column menu, the
+  header cannot be dropped on the row group bar, and the column's index is dropped (console warning) from
+  `config.rowGroups`, `reConfigRowGroups()`, `config.layout` and `setLayout()`.
+- Column option `hideable` (default `true`). With `false`: no "Hide column" item in the column menu,
+  `hideColumn(id)` does nothing (console warning), and `hidden: true` in `config.layout` / `setLayout()`
+  is ignored for that column.
+
+### Fixed
+
+- Server mode: changing row groups from the column menu, the row group bar or `reConfigRowGroups()` did
+  not send a request (only the current page was grouped on the client). It now resets to page 1 and
+  sends one request with the new `rowGroups`.
+
+### Documentation
+
+- README and SERVER-API link the Laravel companion packages
+  [laraccoon_datasource](https://github.com/fazzinipierluigi/laraccoon_datasource) (server-side endpoint) and
+  [laraccoon_layouts](https://github.com/fazzinipierluigi/laraccoon_layouts) (saved layouts).
+
 ## [2.0.0] - 2026-12-22
 
 > **Upgrading from 1.x?** Read the [migration guide](MIGRATION.md): it lists every breaking change, how to
@@ -73,4 +96,5 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A stale server response could overwrite the state of a newer request.
 - Clearing a server-mode filter with an empty value/array left an empty filter in the request.
 
+[2.1.0]: https://github.com/fazzinipierluigi/raccoon-tables/compare/2.0.0...2.1.0
 [2.0.0]: https://github.com/fazzinipierluigi/raccoon-tables/compare/1.1.2...2.0.0

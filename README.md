@@ -15,11 +15,11 @@ High-performance TypeScript data grid with virtual scrolling, client-side and se
 - Cell range selection (click-drag)
 - Multi-column sort (Ctrl+click header)
 - 15 filter operators per column; boolean columns use a dropdown select automatically; foreign-key columns support a **lookup (dropdown) filter** loaded from a static array or AJAX endpoint, single or **multi-select** (`filterLookup.multiple` → `in` filter with an array value, also in server mode)
-- Row grouping with nested levels, expand/collapse, aggregations (sum/avg/min/max/custom)
+- Row grouping with nested levels, expand/collapse, aggregations (sum/avg/min/max/custom); per-column `groupable: false` to forbid grouping by a column
 - Global search bar
 - Pagination (client and server) — works in both page-scroll and fixed-height mode
 - Column resize like DevExtreme: `columnResizingMode: 'nextColumn'` (default — width moves to the next column, grid always fills) or `'widget'` (table width follows); live update with a guide line, `minWidth` respected
-- Column drag-reorder, show/hide via context menu
+- Column drag-reorder, show/hide via context menu; per-column `hideable: false` for columns that must stay visible
 - Saved views: `getLayout()` / `setLayout()` / `config.layout` — in server mode a view is applied with a single request
 - Column groups (multi-level header)
 - Row checkbox selection
@@ -36,6 +36,29 @@ High-performance TypeScript data grid with virtual scrolling, client-side and se
 - Zero runtime dependencies
 - jQuery plugin (`$.fn.raccoonGrid`) included as separate bundle
 - Full TypeScript generics (`RaccoonGrid<T>`)
+
+### Per-column rules
+
+```js
+columns: [
+  { id: 'name',        text: 'Name',        hideable: false },  // cannot be hidden
+  { id: 'action',      text: 'Action' },                        // groupable / hideable default to true
+  { id: 'description', text: 'Description', groupable: false }, // no "Group by", no drop on the group bar
+]
+```
+
+Programmatic calls and saved layouts that contradict these rules (`hideColumn()`, `reConfigRowGroups()`,
+`config.rowGroups`, `config.layout`, `setLayout()`) are ignored for that column, with a console warning.
+Works in client and server mode.
+
+## Laravel packages
+
+Two companion packages cover the backend side of a Laravel app:
+
+| Package | What it does |
+|---------|--------------|
+| [laraccoon_datasource](https://github.com/fazzinipierluigi/laraccoon_datasource) | Server-side endpoint for `serverAdapter`: takes the request sent by the grid and applies filters (all Raccoon Tables operators, including `in`), multi-sort, pagination, global search and row grouping (counts and optional aggregations) to an Eloquent or Query Builder query, then returns the response format the grid expects. A field map acts as a whitelist of what the browser may filter, sort, group and search, with custom filters per field. Laravel 9–13. `composer require fazzinipierluigi/laraccoon_datasource` |
+| [laraccoon_layouts](https://github.com/fazzinipierluigi/laraccoon_layouts) | Saves and manages grid layouts (`getLayout()` / `setLayout()`) per user in the database: save, save as, rename, copy, delete, default layout per user, public or private layouts shared by table key. Ships a Blade dropdown and a `RaccoonLayouts.attach(grid, { key })` script, plus HTTP routes inside your app's permissions. `composer require fazzinipierluigi/laraccoon-layouts` |
 
 ## Output formats
 
@@ -87,6 +110,8 @@ grid.render('#my-grid');
 ```
 
 ## Server-side mode
+
+> Using Laravel? [laraccoon_datasource](https://github.com/fazzinipierluigi/laraccoon_datasource) implements the server side of this protocol for Eloquent / Query Builder.
 
 ```typescript
 const grid = new RaccoonGrid({

@@ -487,6 +487,7 @@ The following strings are localised: pagination labels ("Rows per page", page in
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `hidden` | `boolean` | `false` | Start column hidden. Can toggle with `showColumn(id)` / `hideColumn(id)`. |
+| `hideable` | `boolean` | `true` | `false`: the user cannot hide the column — no "Hide column" menu item, `hideColumn(id)` does nothing, a layout (`config.layout` / `setLayout()`) with `hidden: true` is ignored for it (console warning). A column declared `hidden: true` still starts hidden and can be shown. |
 
 ### Behavior Flags
 
@@ -496,6 +497,7 @@ The following strings are localised: pagination labels ("Rows per page", page in
 | `filterable` | `boolean` | `true` | Show filter input in filter bar. |
 | `resizable` | `boolean` | `true` | Drag resize handle. |
 | `draggable` | `boolean` | `true` | Drag header to reorder. |
+| `groupable` | `boolean` | `true` | `false`: rows cannot be grouped by this column — no "Group by" menu item, the header cannot be dropped on the row group bar, and its index is dropped from `config.rowGroups`, `reConfigRowGroups()`, `config.layout` and `setLayout()` (console warning). |
 | `menuItems` | `boolean` | `true` | Show ⋮ menu button on header hover. |
 | `dataIndex` | `boolean` | `false` | Use pre-built value index for O(1) sort (string columns only). |
 
@@ -729,7 +731,7 @@ Clear filter. Without args: clears all filters. With `column`: clears all filter
 
 ```typescript
 grid.showColumn(colId: string): void
-grid.hideColumn(colId: string): void
+grid.hideColumn(colId: string): void          // no effect on hideable: false columns
 grid.setColumns(columns: ColumnDef[]): void   // full replace
 grid.moveColumn(fromColId: string, toColId: string): void
 grid.setColumnWidth(colId: string, width: number): void
@@ -755,10 +757,13 @@ grid.expand(group: string): void
 grid.collapse(group: string): void
 grid.expandAll(): void
 grid.collapseAll(): void
-grid.reConfigRowGroups(groups: string[]): void   // change which columns are grouped
+grid.reConfigRowGroups(groups: string[]): void   // change which columns are grouped (groupable: false indexes are dropped)
 grid.addGroupToBar(index: string): void           // add column to row group bar
 grid.removeGroupFromBar(index: string): void      // remove from row group bar
 ```
+
+In server mode a group change (menu, group bar, `reConfigRowGroups()`) resets to page 1 and sends one
+request carrying the new `rowGroups`.
 
 ### Lifecycle
 
@@ -1190,13 +1195,13 @@ grid.setLayout(layout);
 
 Fully restores all captured state in one atomic operation:
 
-1. Applies per-column `width`, `hidden`, `pinned` from `layout.columns`.
+1. Applies per-column `width`, `hidden`, `pinned` from `layout.columns` (`hidden: true` is ignored for `hideable: false` columns).
 2. Reorders `allColumns` to match layout column order.
 3. Rebuilds `visibleColumns` (filtered, pin-sorted).
 4. Resets active sorters and filters.
 5. Restores sort (calls `store.reSort()`).
 6. Restores filters (calls `store.reFilter()`, which uses sorted data as input when sort is also active).
-7. Restores row groups via `store.reConfigRowGroups()`.
+7. Restores row groups via `store.reConfigRowGroups()`, dropping `groupable: false` columns.
 8. Restores pagination page and page size.
 9. Re-renders header (sort indicators, pin icons), filter bar, rows, and pagination bar.
 
