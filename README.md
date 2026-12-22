@@ -15,7 +15,7 @@ High-performance TypeScript data grid with virtual scrolling, client-side and se
 - Cell range selection (click-drag)
 - Multi-column sort (Ctrl+click header)
 - 15 filter operators per column; boolean columns use a dropdown select automatically; foreign-key columns support a **lookup (dropdown) filter** loaded from a static array or AJAX endpoint, single or **multi-select** (`filterLookup.multiple` → `in` filter with an array value, also in server mode)
-- Row grouping with nested levels, expand/collapse, aggregations (sum/avg/min/max/custom); per-column `groupable: false` to forbid grouping by a column
+- Row grouping with nested levels, expand/collapse, aggregations (sum/avg/min/max/custom) — client and server mode (server group counts via `groups`); per-column `groupable: false` to forbid grouping by a column
 - Global search bar
 - Pagination (client and server) — works in both page-scroll and fixed-height mode
 - Column resize like DevExtreme: `columnResizingMode: 'nextColumn'` (default — width moves to the next column, grid always fills) or `'widget'` (table width follows); live update with a guide line, `minWidth` respected
@@ -50,6 +50,19 @@ columns: [
 Programmatic calls and saved layouts that contradict these rules (`hideColumn()`, `reConfigRowGroups()`,
 `config.rowGroups`, `config.layout`, `setLayout()`) are ignored for that column, with a console warning.
 Works in client and server mode.
+
+Filter operators can be limited per column (`filterSigns`) or for the whole grid (`defaultFilterSigns`),
+e.g. when the server refuses `regex`:
+
+```js
+new RaccoonGrid({
+  defaultFilterSigns: ['=', '!=', '==', '!==', 'a_', '_a', '>', '<', '>=', '<=', '+', '-', 'empty', '!empty'],
+  columns: [{ id: 'code', index: 'code', filterSigns: ['==', 'a_'] }, /* ... */],
+});
+```
+
+The sign menu shows only those operators, in that order; `grid.filter()` and saved layouts using another
+one are ignored with a console warning.
 
 ## Laravel packages
 

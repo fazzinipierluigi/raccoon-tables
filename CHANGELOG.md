@@ -3,6 +3,31 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.2.0] - 2026-12-22
+
+### Added
+
+- Column option `filterSigns` and grid option `defaultFilterSigns`: limit the filter operators, in menu
+  order. `grid.filter()` with an operator that is not allowed does nothing (console warning) and saved
+  layouts drop such filters. Boolean and lookup columns are not affected. Without the options nothing
+  changes.
+
+### Fixed
+
+- Server mode with row groups: the response was drawn as flat rows. Group header rows are now built
+  from every server page (server order kept, counts and aggregations from `groups` keyed by the row
+  values, or counted on the page without `groups`), and expand/collapse works on them;
+  `rowGroupExpanded` applies to every page and groups toggled by the user keep their state.
+- Group header rows could share ids with data rows whose `id` is a small number (e.g. database ids
+  1, 2, 3), which broke expand/collapse; group rows now have their own id namespace.
+- Keyboard navigation in server mode could look past the loaded rows.
+- `setLayout()` / `config.layout` did not fit the saved widths to the container (empty space on the
+  right in `nextColumn` mode); the columns are now refitted like on first render, client and server.
+- On container or window resize (also when a page scrollbar appears or disappears, e.g. after a server
+  load) only the body cells got the new widths: header, filter bar and group aggregation cells are now
+  resized in place (no rebuild, a focused filter keeps focus and text). The refit runs in the next
+  animation frame, so no "ResizeObserver loop" errors.
+
 ## [2.1.0] - 2026-12-22
 
 ### Added
@@ -96,5 +121,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A stale server response could overwrite the state of a newer request.
 - Clearing a server-mode filter with an empty value/array left an empty filter in the request.
 
+[2.2.0]: https://github.com/fazzinipierluigi/raccoon-tables/compare/2.1.0...2.2.0
 [2.1.0]: https://github.com/fazzinipierluigi/raccoon-tables/compare/2.0.0...2.1.0
 [2.0.0]: https://github.com/fazzinipierluigi/raccoon-tables/compare/1.1.2...2.0.0

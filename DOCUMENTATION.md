@@ -354,6 +354,7 @@ new RaccoonGrid({
 |-------|------|---------|-------------|
 | `filterBar` | `boolean` | `false` | Show a filter input row below the header. |
 | `filterDebounceMs` | `number` | `300` | Debounce delay for filter bar typing. |
+| `defaultFilterSigns` | `FilterSign[]` | all | Allowed filter operators, in menu order, for every column without its own `filterSigns`. Each column shows the operators of its type that are in the list, so include those of every type you use. See [Restricting operators](#restricting-operators). |
 
 ### Row Grouping
 
@@ -513,6 +514,7 @@ The following strings are localised: pagination labels ("Rows per page", page in
 
 | Field | Type | Description |
 |-------|------|-------------|
+| `filterSigns` | `FilterSign[]` | Operators offered by this column's filter, in this order (overrides `defaultFilterSigns`). Others are refused by `grid.filter()` and saved layouts (console warning). Not applied to boolean and lookup columns. |
 | `filterPlaceholder` | `string` | Input placeholder in filter bar cell (also used as the "All" option label in boolean/lookup selects). |
 | `filterLookup` | `LookupConfig` | Replaces the text input with a dropdown (`<select>`, exact match `==`), or with a checkbox list when `multiple: true` (`in` with an array value). Ideal for foreign-key columns where the stored value is an ID but the user should see a label. See [Lookup Filter](#lookup-filter) below. |
 
@@ -727,6 +729,29 @@ grid.clearFilter(column?: ColumnDef, sign?: FilterSign): void
 ```
 Clear filter. Without args: clears all filters. With `column`: clears all filters for that column. With both `column` + `sign`: clears only that specific filter.
 
+#### Restricting operators
+
+`filterSigns` (column) or `defaultFilterSigns` (grid) limit the operators — for example when the server
+refuses `regex`:
+
+```typescript
+new RaccoonGrid({
+  // everything but regex, for string / number / date columns
+  defaultFilterSigns: ['=', '!=', '==', '!==', 'a_', '_a', '>', '<', '>=', '<=', '+', '-', 'empty', '!empty'],
+  columns: [
+    { id: 'code', index: 'code', filterSigns: ['==', 'a_'] },  // only Equals, Starts with
+    // ...
+  ],
+});
+```
+
+- The sign menu shows only the allowed operators of the column type, in the order given.
+- If the column's usual default operator (`=`, or `==` for dates) is not allowed, the filter field starts
+  on the first allowed one.
+- `grid.filter()` with an operator that is not allowed does nothing and logs a console warning; a saved
+  layout (`config.layout` / `setLayout()`) drops such filters, with a warning.
+- Boolean and lookup columns have no sign menu and are not restricted.
+
 ### Columns
 
 ```typescript
@@ -763,7 +788,11 @@ grid.removeGroupFromBar(index: string): void      // remove from row group bar
 ```
 
 In server mode a group change (menu, group bar, `reConfigRowGroups()`) resets to page 1 and sends one
-request carrying the new `rowGroups`.
+request carrying the new `rowGroups`. Each response is grouped like client data: group header rows in
+the order of their first row (send rows ordered by group), counts and aggregations from the response's
+`groups` (keyed like the labels: the row values joined by `/`), or counted on the page when `groups` is
+missing. Expand/collapse works on the page's rows; `rowGroupExpanded` applies to every page and a group
+the user collapsed or expanded keeps that state on the next pages.
 
 ### Lifecycle
 
@@ -1197,7 +1226,8 @@ Fully restores all captured state in one atomic operation:
 
 1. Applies per-column `width`, `hidden`, `pinned` from `layout.columns` (`hidden: true` is ignored for `hideable: false` columns).
 2. Reorders `allColumns` to match layout column order.
-3. Rebuilds `visibleColumns` (filtered, pin-sorted).
+3. Rebuilds `visibleColumns` (filtered, pin-sorted) and fits the widths to the container like the first
+   render (`applyFlexColumns()`: stretch in `nextColumn` mode, `flex` columns).
 4. Resets active sorters and filters.
 5. Restores sort (calls `store.reSort()`).
 6. Restores filters (calls `store.reFilter()`, which uses sorted data as input when sort is also active).

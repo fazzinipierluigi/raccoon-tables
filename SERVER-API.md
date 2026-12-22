@@ -252,7 +252,9 @@ Usato solo quando `rowGroups` è attivo. Permette al server di fornire sommari p
 }
 ```
 
-La chiave del record corrisponde al valore del campo di raggruppamento. Per raggruppamenti multi-livello la chiave è separata da `/` (es. `"Engineering/Rome"`).
+La chiave del record corrisponde al valore del campo di raggruppamento della riga (`row[index]`, lo stesso valore mostrato come etichetta del gruppo). Per raggruppamenti multi-livello la chiave è separata da `/` (es. `"Engineering/Rome"`).
+
+Con `rowGroups` attivo il plugin disegna le righe di intestazione dei gruppi sulla pagina ricevuta, nell'ordine in cui il primo record di ogni gruppo compare in `data`: il server deve quindi restituire le righe **ordinate per gruppo** (prima per i campi di `rowGroups`, poi per `sort`). `amount` è il numero mostrato accanto all'etichetta (tipicamente il totale del gruppo su tutte le pagine); senza `groups` il plugin conta le righe del gruppo presenti nella pagina.
 
 `agValues` contiene i valori aggregati per le colonne configurate con `aggregations` nel grid. Le chiavi sono i `index` delle colonne, i valori sono i totali grezzi (la formattazione è gestita dal plugin).
 
