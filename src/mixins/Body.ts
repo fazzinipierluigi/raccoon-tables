@@ -202,6 +202,7 @@ export const BodyMixin = {
     for (const col of this.visibleColumns) {
       if (col.summaryRenderer && item.$agValues?.[col.index!] !== undefined) {
         const agEl = div(cls.cellGroupAg);
+        agEl.dataset['colId'] = col.id;
         agEl.setAttribute('role', 'gridcell');
         agEl.style.left = `${this.getColumnLeft(col)}px`;
         agEl.style.width = `${col.width ?? this.config.defaultColumnWidth ?? 100}px`;
@@ -411,17 +412,10 @@ export const BodyMixin = {
   // -------------------------------------------------------------------------
 
   onRowGroupExpanderClick(this: Grid, item: GridItem): void {
+    // same path as the public API (handles filtered and server mode)
     const group = item.$rowGroupValue!;
-    if (this.store.filters.length) {
-      item.expanded
-        ? this.store.collapseForFiltering(group)
-        : this.store.expandForFiltering(group);
-    } else {
-      item.expanded
-        ? this.store.collapse(group)
-        : this.store.expand(group);
-    }
-    this._afterGroupChange();
+    if (item.expanded) this.collapse(group);
+    else this.expand(group);
   },
 
   onRowClick(this: Grid, e: MouseEvent, item: GridItem, rowIndex: number, rowEl: HTMLElement): void {

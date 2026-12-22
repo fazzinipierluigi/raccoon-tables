@@ -261,6 +261,13 @@ export interface ColumnDef<T extends RowData = RowData> {
   /** Input placeholder in filter bar. */
   filterPlaceholder?: string;
   /**
+   * Operators offered by this column's filter (sign menu), in this order. Overrides
+   * `config.defaultFilterSigns`. Operators not listed are refused: `grid.filter()` and saved
+   * layouts using them are ignored with a console warning. Not applied to boolean and lookup
+   * columns (they have no sign menu). Default: all operators of the column type.
+   */
+  filterSigns?: FilterSign[];
+  /**
    * Lookup (dropdown) filter. Replaces the text input with a `<select>`.
    * Useful for foreign-key columns: lets users pick a related record by name
    * while filtering by the stored ID value.
@@ -552,6 +559,14 @@ export interface GridConfig<T extends RowData = RowData> {
   filterBar?: boolean;
   /** Debounce ms for filter bar typing. Default: 300. */
   filterDebounceMs?: number;
+  /**
+   * Allowed filter operators for every column without its own `filterSigns`, in menu order.
+   * A column's menu shows the operators of its type that are in this list, so list the ones of
+   * every type you use (e.g. `'>'`, `'<'` for numbers and dates). Default: all operators.
+   * Example — everything but regex:
+   * `['=', '!=', '==', '!==', 'a_', '_a', '>', '<', '>=', '<=', '+', '-', 'empty', '!empty']`
+   */
+  defaultFilterSigns?: FilterSign[];
 
   // ---- Row grouping ----
   /** Column indexes to group by initially. */

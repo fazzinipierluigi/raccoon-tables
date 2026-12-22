@@ -14,7 +14,8 @@ type Grid = RaccoonGrid<Record<string, unknown>>;
 
 export const RowGroupMixin = {
   expand(this: Grid, group: string): void {
-    if (this.store.filters.length) {
+    // server mode: filters were applied by the server, the page holds only matching rows
+    if (this.store.filters.length && !this.store.serverMode) {
       this.store.expandForFiltering(group);
     } else {
       this.store.expand(group);
@@ -23,11 +24,13 @@ export const RowGroupMixin = {
   },
 
   collapse(this: Grid, group: string): void {
-    if (this.store.filters.length) {
+    if (this.store.filters.length && !this.store.serverMode) {
       this.store.collapseForFiltering(group);
     } else {
       this.store.collapse(group);
     }
+    // server mode: remember the collapse, so the next page does not re-expand it from rowGroupExpanded
+    if (this.store.serverMode) this.store.expandedGroups[group] = false;
     this._afterGroupChange();
   },
 
@@ -37,11 +40,19 @@ export const RowGroupMixin = {
   },
 
   collapseAll(this: Grid): void {
+    const groups = Object.keys(this.store.groupDetails ?? {});
     this.store.collapseAll();
+    if (this.store.serverMode) for (const g of groups) this.store.expandedGroups[g] = false;
     this._afterGroupChange();
   },
 
   _afterGroupChange(this: Grid): void {
+    // Server mode: paging is by data rows on the server — only the rows of this page change
+    if (this.store.serverMode) {
+      this.scroller.totalRows = this.store.displayedData?.length ?? this.store.data.length;
+      this.renderVisibleRows();
+      return;
+    }
     if (this.config.pagination?.enabled) {
       const newTotal = this.store.getDisplayedDataTotal();
       const maxPage = Math.max(1, Math.ceil(newTotal / this._pageSize));

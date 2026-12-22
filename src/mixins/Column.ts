@@ -185,8 +185,9 @@ export const ColumnMixin = {
    *  - in 'widget' mode fixed columns keep their declared width.
    * Always starts from `$baseWidth`, so calling it repeatedly never compounds.
    */
-  applyFlexColumns(this: Grid): void {
-    if (!this.bodyEl) return;
+  /** Fit columns to the body width. Returns true when at least one rendered width changed. */
+  applyFlexColumns(this: Grid): boolean {
+    if (!this.bodyEl) return false;
     const defaultW = this.config.defaultColumnWidth ?? 100;
     const cols = this.visibleColumns;
     for (const c of cols) {
@@ -194,7 +195,8 @@ export const ColumnMixin = {
     }
 
     const totalWidth = this.bodyEl.clientWidth - (this.config.checkboxColumn ? 40 : 0);
-    if (totalWidth <= 0) return;
+    if (totalWidth <= 0) return false;
+    const before = cols.map(c => c.width);
 
     const flexCols = cols.filter(c => c.flex);
     const fixedCols = cols.filter(c => !c.flex);
@@ -223,6 +225,7 @@ export const ColumnMixin = {
         remaining -= w;
       });
     }
+    return cols.some((c, i) => c.width !== before[i]);
   },
 
   /**

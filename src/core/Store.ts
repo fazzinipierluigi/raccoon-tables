@@ -23,6 +23,9 @@ import type {
   RowGroupSort,
 } from '../types.js';
 
+/** Prefix of group header row ids, so they never collide with data row ids (e.g. DB ids 1, 2, 3). */
+const GROUP_ID_PREFIX = '$group:';
+
 // ---- polyfill Object.groupBy if not available ----
 if (typeof (Object as unknown as Record<string, unknown>).groupBy !== 'function') {
   (Object as unknown as Record<string, unknown>).groupBy = function <T>(
@@ -133,6 +136,8 @@ export class Store {
   filters: Filter[] = [];
   rowGroups: string[] = [];
   rowGroupExpanded: string[] | boolean | ((g: string) => boolean) = [];
+  /** `rowGroupExpanded` as configured — server mode re-applies it to the groups of every new page. */
+  rowGroupExpandedConfig: string[] | boolean | ((g: string) => boolean) = [];
   aggregations: Aggregation[] = [];
 
   idRowIndexesMap: Map<string, number> = new Map();
@@ -172,6 +177,7 @@ export class Store {
     this.data = config.data ?? [];
     this.rowGroups = config.rowGroups ?? [];
     this.rowGroupExpanded = config.rowGroupExpanded ?? [];
+    this.rowGroupExpandedConfig = this.rowGroupExpanded;
     this.aggregations = config.aggregations ?? [];
     this.defaultRowGroupSort = config.defaultRowGroupSort ?? 'desc-amount';
     this.selectedItemsMap = new Map();
@@ -309,8 +315,9 @@ export class Store {
   }
 
   getNextVisibleRowIndex(rowIndex: number): number | undefined {
-    const total = this.getDisplayedDataTotal();
     const data = this.displayedData ?? this.data;
+    // rows actually loaded (in server mode getDisplayedDataTotal() is the server total)
+    const total = Math.min(this.getDisplayedDataTotal(), data.length);
     for (let i = rowIndex + 1; i < total; i++) {
       if (data[i].$isGroupRow !== true) return i;
     }
@@ -366,6 +373,52 @@ export class Store {
       if (this.filters.length) this.reFilter(false);
       if (this.sorters.length) this.reSort();
     }
+  }
+
+  /**
+   * Server mode: load one page returned by the server.
+   * Sorting, filtering and paging were done by the server, so rows keep the server order.
+   * With row groups, builds group header rows like setData() does — groups appear in the order
+   * of their first row (the server sends rows ordered by group), expand state follows
+   * `rowGroupExpanded` plus what the user toggled, and server summaries (`groups`, keyed by
+   * the `/`-joined row values like the labels) replace the per-page counts / aggregations.
+   */
+  setServerData(
+    data: GridItem[],
+    groups?: Record<string, { amount: number; agValues?: Record<string, unknown> }>,
+  ): void {
+    this.sortedData = undefined;
+    this.filteredData = undefined;
+    this.displayedData = undefined;
+    this.data = data;
+    this.$isOriginalDataIndexesSet = false;
+
+    if (!this.rowGroups.length || !data.length) {
+      this.setIds();
+      return;
+    }
+
+    const userToggled = { ...this.expandedGroups };
+    this.lightSetIds();
+    this.idRowIndexesMap = new Map();
+    this.idItemMap = {};
+    this.set$rowGroupValue();
+    this.rowGroupExpanded = this.rowGroupExpandedConfig;
+    this.setExpandedGroups();
+    Object.assign(this.expandedGroups, userToggled);
+    this.generateGroupDetails();
+
+    if (groups) {
+      for (const key in groups) {
+        const gd = this.groupDetails[key];
+        if (!gd) continue;
+        gd.amount = groups[key].amount;
+        if (groups[key].agValues) Object.assign(gd.$agValues, groups[key].agValues);
+      }
+    }
+
+    this.generateDisplayedGroupedData();
+    this.setIndexAndItemsMaps();
   }
 
   // -------------------------------------------------------------------------
@@ -1147,7 +1200,7 @@ export class Store {
         $groupLevel: groupLevel!,
         $isGroupRow: true,
         $hasChildrenGroups: hasChildrenGroups,
-        id: this.generateId(),
+        id: GROUP_ID_PREFIX + this.generateId(), // own namespace: never collides with row ids
         childrenAmount: this.groupsChildren[groupName]?.length ?? 0,
         amount: 0,
         expanded,
@@ -1672,7 +1725,7 @@ export class Store {
         $groupLevel: level,
         $isGroupRow: true,
         $hasChildrenGroups: group !== name,
-        id: this.generateId(),
+        id: GROUP_ID_PREFIX + this.generateId(), // own namespace: never collides with row ids
         childrenAmount: 0,
         amount: 0,
         expanded: true,

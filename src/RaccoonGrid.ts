@@ -146,6 +146,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
   _pageScrollMode = false;
   _windowScrollHandler: (() => void) | undefined;
   _windowResizeHandler: (() => void) | undefined;
+  _resizeFrame = 0;
 
   // ---- color scheme (dark: 'attribute') ----
   _darkObserver: MutationObserver | undefined;
@@ -285,11 +286,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
     // Attach scroller (starts ResizeObserver)
     // Do NOT reset scroller.totalRows here — it's already set correctly by the
     // last data operation (pagination/_applyPagination sets page-size, not full count).
-    this.scroller.attach(this.el, this.bodyEl, this.headerEl, () => {
-      if (this._pageScrollMode) this.scroller.viewHeight = window.innerHeight;
-      this.applyFlexColumns();
-      this.renderVisibleRows();
-    });
+    this.scroller.attach(this.el, this.bodyEl, this.headerEl, () => this._onContainerResize());
 
     // In page-scroll mode seed the initial viewHeight from the window
     if (this._pageScrollMode) {
@@ -302,11 +299,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
     this.initColumnDrag();
 
     // Window resize: redistribute flex columns and redraw visible rows
-    this._windowResizeHandler = () => {
-      if (this._pageScrollMode) this.scroller.viewHeight = window.innerHeight;
-      this.applyFlexColumns();
-      this.renderVisibleRows();
-    };
+    this._windowResizeHandler = () => this._onContainerResize();
     window.addEventListener('resize', this._windowResizeHandler);
 
     // Initial render
@@ -511,6 +504,8 @@ export class RaccoonGrid<T extends RowData = RowData> {
       window.removeEventListener('scroll', this._windowScrollHandler);
       this._windowScrollHandler = undefined;
     }
+    if (this._resizeFrame) cancelAnimationFrame(this._resizeFrame);
+    this._resizeFrame = 0;
     if (this._windowResizeHandler) {
       window.removeEventListener('resize', this._windowResizeHandler);
       this._windowResizeHandler = undefined;
@@ -562,6 +557,24 @@ export class RaccoonGrid<T extends RowData = RowData> {
     };
   }
 
+  /**
+   * Container / window resized (also when a page scrollbar appears or disappears): refit the
+   * columns and, when a width changed, resize the existing header, filter bar and cells in place
+   * — no rebuild, so a focused filter keeps focus and text.
+   */
+  _onContainerResize(): void {
+    // Next frame, coalesced: changing sizes inside a ResizeObserver callback would re-trigger it
+    // ("ResizeObserver loop completed with undelivered notifications").
+    if (this._resizeFrame) return;
+    this._resizeFrame = requestAnimationFrame(() => {
+      this._resizeFrame = 0;
+      if (!this.bodyEl) return; // destroyed
+      if (this._pageScrollMode) this.scroller.viewHeight = window.innerHeight;
+      if (this.applyFlexColumns()) this._applyColumnWidthsLive();
+      this.renderVisibleRows();
+    });
+  }
+
   setLayout(layout: GridLayout): void {
     // 1. Apply per-column width / hidden / pinned
     for (const lc of layout.columns) {
@@ -593,6 +606,8 @@ export class RaccoonGrid<T extends RowData = RowData> {
     const pinOrder = (c: ColumnDef): number =>
       c.pinned === 'left' ? 0 : c.pinned === 'right' ? 2 : 1;
     this.visibleColumns.sort((a, b) => pinOrder(a) - pinOrder(b));
+    // Fit the layout widths to the container (stretch / flex), as on first render
+    this.applyFlexColumns();
     this.scroller.setColumns(this.visibleColumns);
 
     // Server mode: sort / filters / groups / pagination become request state —
@@ -622,7 +637,9 @@ export class RaccoonGrid<T extends RowData = RowData> {
     if (layout.filters?.length && !this.store.serverMode) {
       for (const f of layout.filters) {
         const col = this.columnsById[f.columnId];
-        if (col) this.store.filters.push({ column: col, value: f.value, sign: f.sign });
+        if (col && !this._isFilterSignAllowed(col, f.sign)) {
+          warn(`setLayout: operator "${f.sign}" is not allowed on column "${col.id}" — filter ignored.`);
+        } else if (col) this.store.filters.push({ column: col, value: f.value, sign: f.sign });
       }
       this.store.reFilter();
     }
@@ -672,7 +689,9 @@ export class RaccoonGrid<T extends RowData = RowData> {
     this.store.filters = [];
     for (const f of layout.filters ?? []) {
       const col = this.columnsById[f.columnId];
-      if (col) this.store.filters.push({ column: col, value: f.value, sign: f.sign });
+      if (col && !this._isFilterSignAllowed(col, f.sign)) {
+        warn(`setLayout: operator "${f.sign}" is not allowed on column "${col.id}" — filter ignored.`);
+      } else if (col) this.store.filters.push({ column: col, value: f.value, sign: f.sign });
     }
 
     this.store.rowGroups = filterGroupable(layout.rowGroups ?? [], this.allColumns, 'setLayout');
@@ -966,11 +985,11 @@ export class RaccoonGrid<T extends RowData = RowData> {
 
     this.serverAdapter.requestImmediate(params, (resp: ServerResponse) => {
       this._hideLoading();
-      this.store.data = resp.data as GridItem[];
       // -1 sentinel = server did not return a total (hasKnownLastPage = false)
       this.store.serverTotal = (resp.total !== undefined && resp.total >= 0) ? resp.total : -1;
-      this.store.setIds();
-      this.scroller.totalRows = resp.data.length; // visible rows = page of data
+      this.store.setServerData(resp.data as GridItem[], resp.groups);
+      // rows to draw = the page of data, plus group header rows when grouped
+      this.scroller.totalRows = this.store.displayedData?.length ?? resp.data.length;
       this.clearRows(); // setIds resets idSeed to 0 → new items get same IDs as old DOM rows → must purge stale elements
       this.renderVisibleRows();
       if (this.config.pagination?.enabled) this._renderPagination();
@@ -1052,7 +1071,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
   hideColumn(_colId: string): void { throw new Error('mixin not applied'); }
   moveColumn(_fromColId: string, _toColId: string): void { throw new Error('mixin not applied'); }
   setColumnWidth(_colId: string, _width: number): void { throw new Error('mixin not applied'); }
-  applyFlexColumns(): void { throw new Error('mixin not applied'); }
+  applyFlexColumns(): boolean { throw new Error('mixin not applied'); }
   _materializeColumnWidths(): void { throw new Error('mixin not applied'); }
   _applyColumnWidthsLive(): void { throw new Error('mixin not applied'); }
   _positionResizeSeparator(): void { throw new Error('mixin not applied'); }
@@ -1091,6 +1110,10 @@ export class RaccoonGrid<T extends RowData = RowData> {
   _onColumnDragStart(_e: MouseEvent, _col: ColumnDef, _headerCell: HTMLElement): void { throw new Error('mixin not applied'); }
   _createDragColumnGhost(_headerCell: HTMLElement, _col: ColumnDef): HTMLElement { throw new Error('mixin not applied'); }
   _getSignsForColumn(_col: ColumnDef): Array<{ text: string; sign: FilterSign }> { throw new Error('mixin not applied'); }
+  _getTypeSigns(_col: ColumnDef): Array<{ text: string; sign: FilterSign }> { throw new Error('mixin not applied'); }
+  _allowedFilterSigns(_col: ColumnDef): FilterSign[] | undefined { throw new Error('mixin not applied'); }
+  _isFilterSignAllowed(_col: ColumnDef, _sign: FilterSign): boolean { throw new Error('mixin not applied'); }
+  _defaultFilterSign(_col: ColumnDef, _preferred: FilterSign): FilterSign { throw new Error('mixin not applied'); }
   createHeaderCheckboxCell(): HTMLElement { throw new Error('mixin not applied'); }
   _onBodyKeyDown(_e: KeyboardEvent): void { throw new Error('mixin not applied'); }
   _navigateTo(_rowIndex: number, _colIndex: number): void { throw new Error('mixin not applied'); }

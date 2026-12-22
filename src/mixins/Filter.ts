@@ -9,6 +9,7 @@
 
 import type { RaccoonGrid } from '../RaccoonGrid.js';
 import type { ColumnDef, FilterSign, LookupConfig, LookupOption } from '../types.js';
+import { warn } from '../utils/columnRules.js';
 import { cls } from '../utils/cls.js';
 import { div, input } from '../utils/dom.js';
 import { TEXT_TO_SIGN, SIGN_TO_TEXT } from '../utils/misc.js';
@@ -50,6 +51,10 @@ export function loadLookupOptions(lookup: LookupConfig): Promise<LookupOption[]>
 
 export const FilterMixin = {
   filter(this: Grid, column: ColumnDef, value: unknown, sign: FilterSign = '=', onePerColumn = false): void {
+    if (!this._isFilterSignAllowed(column, sign)) {
+      warn(`filter: operator "${sign}" is not allowed on column "${column.id}" — ignored.`);
+      return;
+    }
     if (!this._emit('raccoon:beforeFilter', { grid: this, columnId: column.id, value, sign })) return;
 
     if (this.config.serverAdapter) {
@@ -143,7 +148,7 @@ export const FilterMixin = {
     // Sign picker button
     const signBtn = div(cls.filterFieldSign);
     const activeFilter = this.store.filters.find(f => f.column.id === col.id);
-    const activeSign: FilterSign = activeFilter?.sign ?? '=';
+    const activeSign: FilterSign = activeFilter?.sign ?? this._defaultFilterSign(col, '=');
     signBtn.title = SIGN_TO_TEXT[activeSign] ?? 'Contains';
     signBtn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="${FILTER_SIGN_ICONS[signBtn.title] ?? ''}"/></svg>`;
 
@@ -484,22 +489,13 @@ export const FilterMixin = {
   },
 
   _createDateFilterField(this: Grid, col: ColumnDef): HTMLElement {
-    const DATE_SIGNS: Array<{ text: string; sign: FilterSign }> = [
-      { text: 'Equals',         sign: '==' },
-      { text: 'Not Equals',     sign: '!==' },
-      { text: 'After',          sign: '>' },
-      { text: 'Before',         sign: '<' },
-      { text: 'After or Equal', sign: '>=' },
-      { text: 'Before or Equal',sign: '<=' },
-      { text: 'Empty',          sign: 'empty' },
-      { text: 'Not Empty',      sign: '!empty' },
-    ];
+    const DATE_SIGNS = this._getSignsForColumn(col);
     const VALUELESS: FilterSign[] = ['empty', '!empty'];
 
     const wrapper = div(cls.filterFieldWrap);
 
     const activeFilter = this.store.filters.find(f => f.column.id === col.id);
-    let currentSign: FilterSign = (activeFilter?.sign ?? '==') as FilterSign;
+    let currentSign: FilterSign = (activeFilter?.sign ?? this._defaultFilterSign(col, '==')) as FilterSign;
     const activeValue = (activeFilter && !VALUELESS.includes(activeFilter.sign))
       ? String(activeFilter.value ?? '') : null;
 
@@ -590,7 +586,34 @@ export const FilterMixin = {
     return wrapper;
   },
 
+  /** Allowed operators for a column (`filterSigns` ?? `defaultFilterSigns`); undefined = no restriction. */
+  _allowedFilterSigns(this: Grid, col: ColumnDef): FilterSign[] | undefined {
+    if (col.type === 'boolean' || col.filterLookup) return undefined;
+    return col.filterSigns ?? this.config.defaultFilterSigns;
+  },
+
+  _isFilterSignAllowed(this: Grid, col: ColumnDef, sign: FilterSign): boolean {
+    const allowed = this._allowedFilterSigns(col);
+    return !allowed || allowed.includes(sign);
+  },
+
+  /** `preferred` if allowed, else the first operator of the column's menu. */
+  _defaultFilterSign(this: Grid, col: ColumnDef, preferred: FilterSign): FilterSign {
+    if (this._isFilterSignAllowed(col, preferred)) return preferred;
+    return this._getSignsForColumn(col)[0]?.sign ?? preferred;
+  },
+
+  /** Sign menu entries: the column type's operators, restricted and ordered by the allowed list. */
   _getSignsForColumn(this: Grid, col: ColumnDef): Array<{ text: string; sign: FilterSign }> {
+    const all = this._getTypeSigns(col);
+    const allowed = this._allowedFilterSigns(col);
+    if (!allowed) return all;
+    return allowed
+      .map(sign => all.find(s => s.sign === sign))
+      .filter((s): s is { text: string; sign: FilterSign } => !!s);
+  },
+
+  _getTypeSigns(this: Grid, col: ColumnDef): Array<{ text: string; sign: FilterSign }> {
     const type = col.type ?? 'string';
 
     if (type === 'boolean') {

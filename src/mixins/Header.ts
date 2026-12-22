@@ -496,6 +496,14 @@ export const HeaderMixin = {
       cell.style.width = `${c.width ?? defaultW}px`;
       if (!c.pinned) cell.style.left = `${lefts.get(id)}px`;
     }
+    // group row aggregation (summary) cells
+    for (const cell of this.bodyEl.querySelectorAll<HTMLElement>(`.${cls.cellGroupAg}[data-col-id]`)) {
+      const id = cell.dataset['colId']!;
+      const c = this.columnsById[id];
+      if (!c) continue;
+      cell.style.width = `${c.width ?? defaultW}px`;
+      cell.style.left = `${this.getColumnLeft(c)}px`;
+    }
 
     this.scroller.setColumns(this.visibleColumns);
     this.updateFakeScroller();
