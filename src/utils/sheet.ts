@@ -80,7 +80,8 @@ export function openSheet(grid: Grid, { title, invoker, body, onApply, onReset }
     if (grid._popups.size) grid._closePopups();
     else close();
   };
-  dialog.addEventListener('keydown', (e) => { if (e.key === 'Escape') dismiss(e); });
+  // capture: before the calendar's own Esc handler, or one key press would close both
+  dialog.addEventListener('keydown', (e) => { if (e.key === 'Escape') dismiss(e); }, true);
   dialog.addEventListener('cancel', dismiss);
   dialog.addEventListener('close', close);
 

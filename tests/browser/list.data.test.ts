@@ -75,6 +75,46 @@ describe('list: paging, groups, selection, states', () => {
     expect(items(m.container)).toHaveLength(4);
   });
 
+  it('server: another page starts from the top, refresh() keeps the position', async () => {
+    stubServer(200);
+    const m = mountAt(375, { columns: COLS, serverAdapter: { url: '/x' }, pagination: { enabled: true, pageSize: 50 } });
+    cleanup = m.cleanup;
+    await waitFor(() => items(m.container).length > 0);
+    const body = m.grid.bodyEl!;
+    body.scrollTop = 1500;
+    await frames(4);
+    const first = () => items(m.container).find(i => i.getBoundingClientRect().bottom > body.getBoundingClientRect().top + 1)!.dataset['rowIndex'];
+    const before = first();
+    expect(Number(before)).toBeGreaterThan(5);
+    m.grid.refresh();
+    await wait(60);
+    expect(first()).toBe(before);
+    nav(m.container)[1].click();
+    await wait(60);
+    expect(body.scrollTop).toBe(0);
+    expect(titles(m.container)[0]).toContain('Item 50');
+  });
+
+  it('expanding a group keeps the focus on its button', () => {
+    const m = mountAt(375, { columns: COLS, data: rows(9), rowGroups: ['dept'] });
+    cleanup = m.cleanup;
+    const toggle = $<HTMLButtonElement>(m.container, '.rt-list-group-toggle');
+    toggle.focus();
+    toggle.click();
+    expect(document.activeElement).toBe($(m.container, '.rt-list-group-toggle'));
+    toggle.click();
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('setById() redraws a custom card', () => {
+    const m = mountAt(375, { columns: COLS, data: rows(3), responsive: { renderItem: i => `<i class="mine">${i.name}</i>` } });
+    cleanup = m.cleanup;
+    m.grid.setById('1', 'name', 'Changed');
+    expect($$(m.container, '.mine').map(e => e.textContent)[1]).toBe('Changed');
+    expect(items(m.container)).toHaveLength(3);
+  });
+
   it('row checkboxes and select all, with partial state', () => {
     const m = mountAt(375, { columns: COLS, data: rows(3), checkboxColumn: true });
     cleanup = m.cleanup;

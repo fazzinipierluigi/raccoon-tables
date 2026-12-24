@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Raccoon Tables — Responsive list mode</title>
+  <link rel="stylesheet" href="../styles/raccoon-tables.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #f4f6f9; color: #2c3e50; }
+    body.dark { background: #14171c; color: #cdd6e0; }
+    .page { padding: 16px; }
+    h1 { font-size: 20px; margin: 8px 0; }
+    p { font-size: 14px; line-height: 1.5; margin: 0 0 12px; }
+    a { color: #357abd; }
+    .options { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .options label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+    .options select { height: 36px; font-size: 16px; }
+    #frame { max-width: 100%; overflow: hidden; resize: horizontal; padding: 0 0 12px; }
+    body.page-scroll #frame { overflow: visible; }
+    #log { font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 12px; }
+    .demo-btn { min-width: 44px; min-height: 44px; border: 1px solid currentColor; border-radius: 6px; background: none; color: inherit; font: inherit; }
+    .rt-cell .demo-btn { min-height: 24px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <a href="index.html">← Back to main demo</a>
+    <h1>Responsive list mode</h1>
+    <p>
+      Below 640 px of container width the table becomes a list of cards. Narrow the window (or drag the
+      corner of the box) after filtering, sorting or changing page: everything is kept and no request is
+      sent. The server is simulated in this page.
+    </p>
+    <div class="options">
+      <label>Mode <select id="mode"><option>auto</option><option>grid</option><option>list</option></select></label>
+      <label>Theme <select id="theme"><option>raccoon</option><option>material</option><option>fluent</option><option>tabler</option></select></label>
+      <label>Scheme <select id="dark"><option value="0">light</option><option value="1">dark</option></select></label>
+      <label>Language <select id="locale"><option>en</option><option>it</option><option>es</option><option>fr</option><option>de</option></select></label>
+      <label>Scroll <select id="scroll"><option value="page">page</option><option value="box">fixed height</option></select></label>
+    </div>
+    <div id="frame"><div id="grid"></div></div>
+    <div id="log">No request yet.</div>
+  </div>
+
+  <script src="../dist/raccoon-tables.iife.js"></script>
+  <script>
+    const { RaccoonGrid, escapeHtml } = RaccoonTables;
+
+    // ---- Simulated server: filters, search, sort, paging, group counts ------
+    const CUSTOMERS = ['Rossi Impianti', 'Bianchi & Figli', 'Studio Verdi', 'Officine Neri', 'Cooperativa Gialli'];
+    const SUBJECTS = [
+      'Printer not working', 'New workstation for the second floor meeting room, with two monitors and docking station',
+      'Password reset', 'Software update', 'Slow network in the warehouse since the switch was replaced',
+    ];
+    const ROWS = Array.from({ length: 420 }, (_, i) => ({
+      id: 1000 + i,
+      subject: SUBJECTS[i % SUBJECTS.length],
+      customer_id: 1 + (i * 7) % CUSTOMERS.length,
+      status: ['open', 'waiting', 'closed'][(i * 5) % 3],
+      created: new Date(Date.UTC(2026, 0, 1 + (i * 3) % 330)).toISOString().slice(0, 10),
+      hours: (i * 13) % 40 / 2,
+      billable: i % 4 !== 0,
+      note: i % 6 ? '' : 'Call before going <b>on site</b>',
+    }));
+
+    const TESTS = {
+      '=': (v, f) => String(v ?? '').toLowerCase().includes(String(f).toLowerCase()),
+      '!=': (v, f) => !TESTS['='](v, f),
+      '==': (v, f) => String(v) === String(f),
+      '!==': (v, f) => String(v) !== String(f),
+      'a_': (v, f) => String(v).toLowerCase().startsWith(String(f).toLowerCase()),
+      '_a': (v, f) => String(v).toLowerCase().endsWith(String(f).toLowerCase()),
+      '>': (v, f) => (typeof v === 'number' ? v > Number(f) : v > f),
+      '<': (v, f) => (typeof v === 'number' ? v < Number(f) : v < f),
+      '>=': (v, f) => v >= f,
+      '<=': (v, f) => v <= f,
+      'in': (v, f) => f.map(String).includes(String(v)),
+      'T': v => v === true,
+      'F': v => v === false,
+      'empty': v => v == null || v === '',
+      '!empty': v => v != null && v !== '',
+      '+': v => v > 0,
+      '-': v => v < 0,
+    };
+
+    function answer({ start, limit, filters = [], sort = [], rowGroups = [], globalSearch }) {
+      let rows = ROWS.filter(r => filters.every(f => (TESTS[f.sign] ?? (() => true))(r[f.index], f.value)));
+      if (globalSearch) {
+        rows = rows.filter(r => `${r.subject} ${CUSTOMERS[r.customer_id - 1]}`.toLowerCase().includes(globalSearch.toLowerCase()));
+      }
+      const keys = [...rowGroups.map(index => ({ index, dir: 'ASC' })), ...sort];
+      rows.sort((a, b) => {
+        for (const { index, dir } of keys) {
+          const d = a[index] < b[index] ? -1 : a[index] > b[index] ? 1 : 0;
+          if (d) return dir === 'ASC' ? d : -d;
+        }
+        return a.id - b.id;
+      });
+      return { data: rows.slice(start, start + limit), total: rows.length };
+    }
+
+    let requests = 0;
+    const realFetch = window.fetch;
+    window.fetch = async (url, init) => {
+      if (url === '/api/customers') {
+        return new Response(JSON.stringify(CUSTOMERS.map((name, i) => ({ id: i + 1, name }))));
+      }
+      if (url !== '/api/tickets') return realFetch(url, init);
+      const params = JSON.parse(init.body);
+      document.getElementById('log').textContent = `Request ${++requests}: ${init.body}`;
+      await new Promise((ok, stop) => {
+        const t = setTimeout(ok, 150);
+        init.signal?.addEventListener('abort', () => { clearTimeout(t); stop(new DOMException('Aborted', 'AbortError')); });
+      });
+      return new Response(JSON.stringify(answer(params)));
+    };
+
+    // ---- Grid ----------------------------------------------------------------
+    const query = new URLSearchParams(location.search);
+    for (const s of document.querySelectorAll('.options select')) if (query.has(s.id)) s.value = query.get(s.id);
+    const option = id => document.getElementById(id).value;
+
+    let grid;
+    function create() {
+      const layout = grid?.getLayout();
+      grid?.destroy();
+      const dark = option('dark') === '1';
+      document.body.classList.toggle('dark', dark);
+      document.body.classList.toggle('page-scroll', option('scroll') === 'page');
+
+      grid = new RaccoonGrid({
+        ariaLabel: 'Tickets',
+        theme: option('theme'),
+        dark,
+        locale: option('locale'),
+        height: option('scroll') === 'box' ? 560 : undefined,
+        layout,
+        checkboxColumn: true,
+        filterBar: true,
+        searchBar: true,
+        rowGroupBar: true,
+        pagination: { enabled: true, pageSize: 25, pageSizeOptions: [10, 25, 100] },
+        serverAdapter: { url: '/api/tickets' },
+        responsive: {
+          mode: option('mode'),
+          onItemClick: ({ item }) => { document.getElementById('log').textContent = `Open ticket ${item.id}`; },
+        },
+        columns: [
+          { id: 'id', index: 'id', text: 'Ticket', type: 'number', width: 80, responsive: { role: 'subtitle' } },
+          { id: 'subject', index: 'subject', text: 'Subject', flex: 2, minWidth: 220, responsive: { role: 'title' } },
+          { id: 'status', index: 'status', text: 'Status', width: 110, responsive: { role: 'badge' },
+            filterLookup: { multiple: true, options: [
+              { value: 'open', name: 'Open' }, { value: 'waiting', name: 'Waiting' }, { value: 'closed', name: 'Closed' }] } },
+          { id: 'customer', index: 'customer_id', text: 'Customer', width: 160, responsive: { priority: 1 },
+            format: ({ value }) => CUSTOMERS[value - 1],
+            filterLookup: { url: '/api/customers', valueField: 'id' } },
+          { id: 'created', index: 'created', text: 'Created', type: 'date', width: 130, responsive: { priority: 2 } },
+          { id: 'hours', index: 'hours', text: 'Hours', type: 'number', maxDecimal: 1, width: 90, responsive: { priority: 3 } },
+          { id: 'billable', index: 'billable', text: 'Billable', type: 'boolean', width: 100 },
+          { id: 'note', index: 'note', text: 'Note', width: 160 },
+          { id: 'actions', text: '', width: 70, menuItems: false, sortable: false, filterable: false, groupable: false,
+            responsive: { role: 'actions' },
+            render: ({ item }) => `<button type="button" class="demo-btn" aria-label="Menu ${escapeHtml(item.id)}">⋮</button>` },
+        ],
+      });
+      grid.render('#grid');
+      window.grid = grid;
+    }
+
+    create();
+    for (const s of document.querySelectorAll('.options select')) {
+      s.addEventListener('change', () => (s.id === 'mode' ? grid.setDisplayMode(s.value) : create()));
+    }
+  </script>
+</body>
+</html>

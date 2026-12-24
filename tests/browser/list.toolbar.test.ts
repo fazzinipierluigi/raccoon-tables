@@ -156,6 +156,7 @@ describe('list: toolbar and panels', () => {
     m.container.style.position = 'absolute'; m.container.style.left = '0';
     const trigger = btn(m.container, 'filter');
     trigger.click();
+    $(field('day'), '.rt-datepicker-input').focus(); // as a real tap does
     $(field('day'), '.rt-datepicker-input').click();
     const popup = $(document, '.rt-datepicker-popup');
     expect(popup.parentElement).toBe(sheet());
@@ -248,6 +249,15 @@ describe('list: toolbar and panels', () => {
       if (el.matches('input, select')) expect(parseFloat(getComputedStyle(el).fontSize), el.className).toBeGreaterThanOrEqual(16);
     }
     expect(parseFloat(getComputedStyle($(d, '.rt-datepicker-input')).fontSize)).toBeGreaterThanOrEqual(16);
+  });
+
+  it.each(['en', 'it', 'es', 'fr', 'de'])('button labels are never cut at 320 px: %s', async (locale) => {
+    const m = mount({ locale, rowGroupBar: true, rowGroups: ['dept'] }, 320);
+    m.grid.filter(m.grid.columnsById['name'], 'Item');
+    m.grid.sort(m.grid.columnsById['n']);
+    await frames();
+    for (const l of $$(m.container, '.rt-list-bar-label')) expect(l.scrollWidth, l.textContent!).toBeLessThanOrEqual(l.clientWidth);
+    expect($(m.container, '.rt-list-bar').scrollWidth).toBeLessThanOrEqual(320);
   });
 
   it('changing mode closes the panel', async () => {

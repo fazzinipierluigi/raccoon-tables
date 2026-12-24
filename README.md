@@ -10,6 +10,7 @@ High-performance TypeScript data grid with virtual scrolling, client-side and se
 
 - **Page-scroll mode by default** — the grid grows with its data; the user scrolls the page; the header sticks to the viewport; set `height: N` to get an internal-scroll container instead
 - Virtual scrolling — only visible rows in DOM, constant memory regardless of dataset size
+- **Responsive list mode** (opt-in, `responsive: {}`) — in a narrow container the table becomes a touch-first list of cards with search, filter, sort and group panels; same data, no extra request
 - Client-side mode: sort, filter, group, paginate in-memory (TypedArray-accelerated sort)
 - Server-side mode: all interactions via AJAX with debounced requests and AbortController cancellation
 - Cell range selection (click-drag)
@@ -153,6 +154,60 @@ const grid = new RaccoonGrid({
 grid.render('#my-grid');
 ```
 
+## Responsive list mode
+
+With `responsive` set, the grid shows a list of cards when its **container** (not the window) is narrower
+than `breakpoint`, and goes back to the table when there is room. Filters, search, sort, groups, page and
+selection are kept, and changing mode sends no request. Without `responsive` nothing changes.
+The server protocol is the same in both modes.
+
+```typescript
+import { RaccoonGrid, escapeHtml } from 'raccoon-tables';
+import 'raccoon-tables/styles/raccoon-tables.css';
+
+const grid = new RaccoonGrid({
+  locale: 'it',
+  theme: 'tabler',
+  dark: 'attribute',
+  checkboxColumn: true,
+  searchBar: true,     // search field in the bar
+  filterBar: true,     // "Filters" button (panel)
+  rowGroupBar: true,   // "Group" button (panel)
+  pagination: { enabled: true, pageSize: 25, pageSizeOptions: [25, 50, 100] },
+  serverAdapter: {
+    url: '/api/tickets',
+    headers: () => ({ 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content }),
+  },
+  responsive: {
+    breakpoint: 640,   // container width in px (default)
+    mode: 'auto',      // 'auto' (default) | 'grid' | 'list'
+    onItemClick: ({ item }) => { location.href = `/tickets/${item.id}`; },
+  },
+  columns: [
+    { id: 'subject',  index: 'subject',    text: 'Subject',  flex: 2, minWidth: 200, responsive: { role: 'title' } },
+    { id: 'code',     index: 'code',       text: 'Code',     width: 90,  responsive: { role: 'subtitle' } },
+    { id: 'status',   index: 'status',     text: 'Status',   width: 110, responsive: { role: 'badge' } },
+    { id: 'customer', index: 'customer',   text: 'Customer', width: 160, responsive: { priority: 1 } },
+    { id: 'created',  index: 'created_at', text: 'Created',  type: 'date', width: 130, responsive: { priority: 2 } },
+    { id: 'internal', index: 'internal',   text: 'Internal', responsive: { role: 'hidden' } },
+    { id: 'actions',  text: '', width: 60, sortable: false, filterable: false, menuItems: false,
+      responsive: { role: 'actions' },
+      render: ({ item }) => `<button type="button" aria-label="Menu" data-id="${escapeHtml(item.id)}">⋮</button>` },
+  ],
+});
+grid.render('#tickets');
+```
+
+- `grid.getDisplayMode()`, `grid.setDisplayMode('auto' | 'grid' | 'list')`, event `raccoon:displayModeChange`.
+- Column roles: `title`, `subtitle`, `badge`, `meta` (default), `actions`, `hidden`. Without roles the first
+  visible column is the title and the others are labelled values, three visible and the rest behind "Show more".
+- `responsive.renderItem(item, grid)` draws the card yourself. **A returned string is inserted as unescaped
+  HTML**: wrap every data value with `escapeHtml()`, or return an element.
+- Opening a record with `onRowDblClick`? Double click does not exist on touch: set `onItemClick` too.
+- In a flex or grid layout give the container `min-width: 0`, otherwise it cannot become narrow.
+
+Details in [DOCUMENTATION.md § 24](./DOCUMENTATION.md#24-responsive-list-mode).
+
 ## jQuery
 
 ```html
@@ -228,7 +283,7 @@ Events also **bubble** up the DOM so you can listen on any ancestor.
 
 | Cancellable | Events |
 |-------------|--------|
-| No  | `raccoon:ready`, `raccoon:dataLoaded`, `raccoon:refresh`, `raccoon:pageChange`, `raccoon:sort`, `raccoon:filter`, `raccoon:selectionChange`, `raccoon:columnResize`, `raccoon:columnMove`, `raccoon:columnVisibility`, `raccoon:columnPin`, `raccoon:rowGroupChange` |
+| No  | `raccoon:ready`, `raccoon:dataLoaded`, `raccoon:refresh`, `raccoon:pageChange`, `raccoon:sort`, `raccoon:filter`, `raccoon:selectionChange`, `raccoon:columnResize`, `raccoon:columnMove`, `raccoon:columnVisibility`, `raccoon:columnPin`, `raccoon:rowGroupChange`, `raccoon:displayModeChange` |
 | **Yes** | `raccoon:beforePageChange`, `raccoon:beforeSort`, `raccoon:beforeFilter` |
 
 Full event reference and TypeScript types in [DOCUMENTATION.md § 8b](./DOCUMENTATION.md).
@@ -258,6 +313,7 @@ See `demo/` for individual feature examples:
 | `demo/layout.html` | Save / restore layout, presets |
 | `demo/i18n.html` | Internationalisation — switch locale at runtime |
 | `demo/page-scroll.html` | Page-scroll mode (default) — no fixed height, page scrolls |
+| `demo/responsive.html` | Responsive list mode with a simulated server: themes, dark scheme, languages, page or box scroll |
 
 ## Changelog
 

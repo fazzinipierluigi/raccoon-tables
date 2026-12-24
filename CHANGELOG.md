@@ -3,6 +3,32 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.3.0] - 2026-12-24
+
+### Added
+
+- Responsive list mode, opt-in with `config.responsive`: in a narrow container the table becomes a
+  touch-first list of cards with search, filter chips, filter / sort / group panels and a compact pager.
+  Data, filters, sort, groups, page and selection are kept and changing mode sends no request. The server
+  protocol does not change; without `responsive` the grid is always a table.
+- Column option `responsive: { role, label, priority }`; `responsive.renderItem` and `responsive.onItemClick`.
+- `getDisplayMode()`, `setDisplayMode()` and the event `raccoon:displayModeChange`.
+- With `responsive` set, controls are larger on touch screens, in the table too.
+- Tokens `--rt-list-sticky-top` and `--rt-color-on-primary`.
+- Error state with a retry button when a server request fails, and a "no results" state.
+- Filter operators, date picker labels and the new texts are translated in all five languages (operators were
+  always in English). New keys in `RaccoonLocale`: an object typed as the full interface needs them, a
+  `localeOverride` does not.
+- Demo `demo/responsive.html`.
+
+### Fixed
+
+- Client mode: filters, global search, sort and paging are now always computed together. Changing a filter
+  after sorting or searching could lose the other one, or show rows of the previous result.
+- `setData()` after `clearFilter()` kept showing the old rows.
+- A focused field of the filter row did not fill the height of the row.
+- Menus, filter lists and calendars could stay open after `destroy()`.
+
 ## [2.2.0] - 2026-12-22
 
 ### Added

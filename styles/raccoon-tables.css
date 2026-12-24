@@ -1560,13 +1560,14 @@ body.rt-column-dragging {
 .rt-list-bar-buttons {
   display: flex;
   flex: 1 1 auto;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
 }
 
 .rt-list-bar-btn {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -2039,7 +2040,7 @@ body.rt-column-dragging {
 .rt-sheet-apply {
   border-color: var(--rt-color-primary);
   background: var(--rt-color-primary);
-  color: var(--rt-color-bg);
+  color: var(--rt-color-on-primary, #fff);
 }
 
 .rt-sheet-field {
@@ -2201,6 +2202,7 @@ body.rt-column-dragging {
 
   .rt-responsive .rt-filter-field-input,
   .rt-responsive .rt-filter-field-select,
+  .rt-responsive .rt-filter-multi-btn,
   .rt-responsive .rt-datepicker-input,
   .rt-responsive .rt-search-bar-input {
     font-size: 16px;
@@ -2326,6 +2328,7 @@ body.rt-column-dragging {
     --rt-color-text-header: rgba(255, 255, 255, 0.87);
     --rt-color-text-group: rgba(255, 255, 255, 0.87);
     --rt-color-primary: #90caf9;
+    --rt-color-on-primary: #1a1a1a;
     --rt-color-primary-hover: #bbdefb;
     --rt-color-danger: #ef9a9a;
     --rt-sort-indicator-color: #90caf9;
@@ -2355,6 +2358,7 @@ body.rt-column-dragging {
   --rt-color-text-header: rgba(255, 255, 255, 0.87);
   --rt-color-text-group: rgba(255, 255, 255, 0.87);
   --rt-color-primary: #90caf9;
+  --rt-color-on-primary: #1a1a1a;
   --rt-color-primary-hover: #bbdefb;
   --rt-color-danger: #ef9a9a;
   --rt-sort-indicator-color: #90caf9;
@@ -2452,6 +2456,7 @@ body.rt-column-dragging {
     --rt-color-text-header: rgba(255, 255, 255, 0.89);
     --rt-color-text-group: #ffffff;
     --rt-color-primary: #60cdff;
+    --rt-color-on-primary: #1a1a1a;
     --rt-color-primary-hover: #98ecff;
     --rt-color-danger: #ff99a4;
     --rt-sort-indicator-color: #60cdff;
@@ -2481,6 +2486,7 @@ body.rt-column-dragging {
   --rt-color-text-header: rgba(255, 255, 255, 0.89);
   --rt-color-text-group: #ffffff;
   --rt-color-primary: #60cdff;
+  --rt-color-on-primary: #1a1a1a;
   --rt-color-primary-hover: #98ecff;
   --rt-color-danger: #ff99a4;
   --rt-sort-indicator-color: #60cdff;

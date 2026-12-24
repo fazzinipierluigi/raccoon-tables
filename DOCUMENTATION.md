@@ -35,6 +35,8 @@
 20. [Type System](#20-type-system)
 21. [Performance Notes](#21-performance-notes)
 22. [Known Limitations & Edge Cases](#22-known-limitations--edge-cases)
+23. [Internationalisation (i18n)](#23-internationalisation-i18n)
+24. [Responsive List Mode](#24-responsive-list-mode)
 
 ---
 
@@ -51,6 +53,7 @@
 - Row checkbox selection, keyboard navigation
 - Global search bar, filter bar
 - Pagination (client-side and server-side)
+- Responsive list mode: cards instead of the table in narrow containers (see [§24](#24-responsive-list-mode))
 - Full TypeScript generics (`RaccoonGrid<T>` where `T` is your row data type)
 - jQuery plugin wrapper (`$.fn.raccoonGrid`)
 
@@ -76,6 +79,8 @@ RaccoonGrid.prototype ← BodyMixin
                       ← RowGroupMixin
                       ← RowGroupBarMixin
                       ← ColumnDragMixin
+                      ← ListViewMixin
+                      ← ListToolbarMixin
 ```
 
 Each mixin file exports an object literal whose keys are method names. The mixin application loop in `RaccoonGrid.ts`:
@@ -108,6 +113,8 @@ This preserves property descriptors (important for getters/setters if any are ad
 | RowGroup        | `mixins/RowGroup.ts`             | expand/collapse/reConfig                            |
 | RowGroupBar     | `mixins/RowGroupBar.ts`          | Drag-to-group UI bar                                |
 | ColumnDrag      | `mixins/ColumnDrag.ts`           | Column header drag-reorder                          |
+| ListView        | `mixins/ListView.ts`             | Display mode, cards, windowing with measured heights |
+| ListToolbar     | `mixins/ListToolbar.ts`          | List mode bar, filter chips, panels, compact pager  |
 
 ### State Ownership
 
@@ -147,7 +154,8 @@ raccoon-tables/
 │   ├── core/
 │   │   ├── Store.ts        Data layer
 │   │   ├── Scroller.ts     Virtual scroll engine
-│   │   └── ServerAdapter.ts AJAX adapter
+│   │   ├── ServerAdapter.ts AJAX adapter
+│   │   └── ListMetrics.ts  Card heights and offsets (list mode)
 │   ├── mixins/
 │   │   ├── Body.ts         Row/cell rendering
 │   │   ├── Header.ts       Header rendering, resize, menu
@@ -159,7 +167,9 @@ raccoon-tables/
 │   │   ├── Scroll.ts       Scroll event handling
 │   │   ├── RowGroup.ts     Row grouping API
 │   │   ├── RowGroupBar.ts  Row group bar UI
-│   │   └── ColumnDrag.ts   Column drag-reorder
+│   │   ├── ColumnDrag.ts   Column drag-reorder
+│   │   ├── ListView.ts     List mode: mode switch, cards, window
+│   │   └── ListToolbar.ts  List mode: bar, chips, panels, pager
 │   └── utils/
 │       ├── cls.ts          CSS class name constants (all rt-* prefixed)
 │       ├── dom.ts          DOM element factories (el, div, span, input)
@@ -168,7 +178,10 @@ raccoon-tables/
 │       ├── svg.ts          Inline SVG icon strings
 │       ├── format.ts       formatCurrency, formatDate, formatNumber
 │       ├── render.ts       renderBoolean, renderOrder
-│       └── key.ts          KEY constants, isPrintableKey()
+│       ├── key.ts          KEY constants, isPrintableKey()
+│       ├── popup.ts        Floating popups (menus, lists, calendar)
+│       ├── sheet.ts        Modal panels (native <dialog>)
+│       └── cardSlots.ts    Column roles → card slots
 ├── styles/
 │   └── raccoon-tables.css  Complete CSS (CSS custom properties, dark mode)
 └── docs/
@@ -348,6 +361,12 @@ new RaccoonGrid({
 | `style` | `Record<string,string>` | — | Inline style object for the root element. |
 | `columnGroups` | `ColumnGroup[]` | — | Multi-level header groups. Each spans named column IDs. |
 
+### Responsive
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `responsive` | `ResponsiveConfig<T>` | — | Opt-in list of cards for narrow containers. `{}` enables it with the defaults. See [§24](#24-responsive-list-mode). |
+
 ### Header & Filter
 
 | Field | Type | Default | Description |
@@ -424,7 +443,7 @@ See [§9 Server-Side Mode](#9-server-side-mode) for full details.
 | `locale` | `string` | `'en'` | Locale code for built-in UI labels. Supported: `'en'`, `'it'`, `'es'`, `'fr'`, `'de'`. |
 | `localeOverride` | `Partial<RaccoonLocale>` | — | Override individual strings without replacing the full locale. Merged on top of the resolved `locale`. |
 
-The following strings are localised: pagination labels ("Rows per page", page info, "0 items"), filter bar options ("All", "True", "False", "Loading…", "Error loading"), column context menu items (Sort ASC/DESC, Clear Sort, Hide Column, Group by, Pin Left/Right, Unpin), the row group bar empty-state message, the multi-select lookup summary ("{count} selected") and the accessibility labels (column menu button, row / select-all checkboxes, pagination buttons).
+The following strings are localised: pagination labels ("Rows per page", page info, "0 items"), filter bar options ("All", "True", "False", "Loading…", "Error loading"), filter operators, date picker, empty and error states, list mode, column context menu items (Sort ASC/DESC, Clear Sort, Hide Column, Group by, Pin Left/Right, Unpin), the row group bar empty-state message, the multi-select lookup summary ("{count} selected") and the accessibility labels (column menu button, row / select-all checkboxes, pagination buttons).
 
 ### Virtual Scroll Tuning
 
@@ -489,6 +508,12 @@ The following strings are localised: pagination labels ("Rows per page", page in
 |-------|------|---------|-------------|
 | `hidden` | `boolean` | `false` | Start column hidden. Can toggle with `showColumn(id)` / `hideColumn(id)`. |
 | `hideable` | `boolean` | `true` | `false`: the user cannot hide the column — no "Hide column" menu item, `hideColumn(id)` does nothing, a layout (`config.layout` / `setLayout()`) with `hidden: true` is ignored for it (console warning). A column declared `hidden: true` still starts hidden and can be shown. |
+
+### Responsive
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `responsive` | `{ role?, label?, priority? }` | role `'meta'` | Place of the column in the cards of the list mode. See [§24](#24-responsive-list-mode). |
 
 ### Behavior Flags
 
@@ -802,6 +827,13 @@ grid.refresh(): void       // re-render / re-fetch
 grid.destroy(): void       // disconnect ResizeObserver, cancel server requests, remove DOM
 ```
 
+### Display mode
+
+```typescript
+grid.getDisplayMode(): 'grid' | 'list'                    // what is shown now
+grid.setDisplayMode(mode: 'auto' | 'grid' | 'list'): void // force a mode, or follow the width again
+```
+
 ### Layout
 
 ```typescript
@@ -877,6 +909,7 @@ grid.el.addEventListener('raccoon:beforeSort', (e) => {
 | `raccoon:columnVisibility` | No | `grid`, `columnId`, `hidden` |
 | `raccoon:columnPin` | No | `grid`, `columnId`, `pin` (`'left'`\|`'right'`\|`undefined`) |
 | `raccoon:rowGroupChange` | No | `grid`, `rowGroups` |
+| `raccoon:displayModeChange` | No | `grid`, `mode` (`'grid'`\|`'list'`) — not fired for the initial mode |
 
 ### TypeScript typing
 
@@ -950,6 +983,11 @@ Sent on every interaction:
 
 **GET requests**: all fields are JSON-encoded query parameters.
 **POST requests**: body is `JSON.stringify(params)`.
+
+### Errors and empty results
+
+When a request fails the grid shows `loadError` with a `retry` button (`role="alert"`), and
+`serverAdapter.onError` is still called. A successful response without rows shows `noResults`.
 
 ### Expected Response (ServerResponse)
 
@@ -1135,9 +1173,10 @@ The `vals` TypedArray holds all numeric values contiguously in memory, enabling 
 ### Filter Pipeline
 
 1. All active filters are stored in `store.filters: Filter[]`.
-2. On each `filter()` call: the previous filtered result is used as input to the new filter (progressive narrowing). If the same column is re-filtered, the full dataset is re-scanned (`totalReFilterRequired = true`).
-3. `store.filteredData` = result of all active filters applied in sequence.
-4. `store.displayedData` = `filteredData` (or sorted filteredData).
+2. On each change the result is computed again from all the data: filters, then global search, then sort,
+   then page. Changing one of them never loses the others.
+3. `store.filteredData` = rows that match every filter and the search.
+4. `store.displayedData` = `filteredData`, sorted.
 
 ### Row Grouping + Filter
 
@@ -1145,7 +1184,7 @@ When row groups are active, filtering uses a parallel set of data structures (`g
 
 ### Global Search
 
-The global search bar (`config.searchBar = true`) applies a single in-memory pass across all visible columns — it does NOT add to `store.filters`. Instead it overwrites `store.filteredData` directly. This avoids interference with column-level filters.
+The global search bar (`config.searchBar = true`) looks for the text in all visible columns of the rows that match the column filters. It is not part of `store.filters` and combines with them.
 
 ---
 
@@ -1427,6 +1466,7 @@ All visual values are CSS custom properties. The complete token set:
 | `--rt-color-text-group` | `#2c3e50` | Group row text |
 | `--rt-color-primary` | `#4a90e2` | Accent (sort arrow, selection, focus) |
 | `--rt-color-primary-hover` | `#357abd` | Accent hover |
+| `--rt-color-on-primary` | `#fff` | Text on a primary-coloured button (dark in the Material and Fluent dark schemes) |
 | `--rt-color-danger` | `#e74c3c` | Danger color (chip remove hover) |
 | `--rt-row-height` | `32px` | Data row height |
 | `--rt-header-height` | `32px` | Header row height |
@@ -1439,6 +1479,7 @@ All visual values are CSS custom properties. The complete token set:
 | `--rt-cell-selected-bg` | `rgba(74,144,226,.18)` | Cell range selection fill |
 | `--rt-cell-selected-border` | `rgba(74,144,226,.6)` | Cell range selection border |
 | `--rt-loading-overlay-bg` | `rgba(255,255,255,.6)` | Server-mode loading overlay |
+| `--rt-list-sticky-top` | `0px` | List mode: space kept free above the sticky bar (e.g. a fixed page header) |
 
 ### Built-in Themes
 
@@ -1615,6 +1656,9 @@ localised `aria-label`s.
 | `rt-search-bar` | Global search bar |
 | `rt-row-group-bar` | Drag-to-group bar |
 | `rt-loading` | Loading overlay (server mode) |
+| `rt-error` / `rt-empty` | Load error with retry / no results |
+| `rt-responsive` | On the root when `config.responsive` is set (touch sizes with a coarse pointer) |
+| `rt-list` | On the root in list mode; the other list classes are in [§24](#24-responsive-list-mode) |
 
 ---
 
@@ -1708,7 +1752,7 @@ For columns with `dataIndex: true` (string columns with a pre-built value index)
 
 ### Non-uniform Row Heights
 
-The virtual scroll engine assumes all rows have the same `rowHeight`. If you need variable-height rows, you must implement a custom height estimation function and override `calcVisibleRows()` / `getRowTop()` in the Scroller.
+The virtual scroll engine of the table assumes all rows have the same `rowHeight` (cards in list mode are measured and can have any height). If you need variable-height rows, you must implement a custom height estimation function and override `calcVisibleRows()` / `getRowTop()` in the Scroller.
 
 ### Horizontal Virtual Scrolling
 
@@ -1772,9 +1816,10 @@ const grid = new RaccoonGrid({
   columns: [...],
 });
 
-// Fully custom locale object (e.g. for Portuguese)
+// Another language (e.g. Portuguese); keys left out keep the text of `locale`.
+// Type it as RaccoonLocale instead of Partial<…> to be told about missing keys.
 import type { RaccoonLocale } from 'raccoon-tables';
-const ptLocale: RaccoonLocale = {
+const ptLocale: Partial<RaccoonLocale> = {
   rowsPerPage: 'Linhas por página: ',
   pageInfo: '{start}–{end} de {total}',
   pageInfoUnknownTotal: '{start}–{end}',
@@ -1852,6 +1897,28 @@ const grid = new RaccoonGrid({ localeOverride: ptLocale, columns: [...] });
 | `pinRight` | `'Pin Right'` | Column context menu item |
 | `unpin` | `'Unpin'` | Column context menu item |
 | `rowGroupBarEmpty` | `'Drag a column header here to group by it'` | Row group bar placeholder |
+| `filterNull` | `'Null / Empty'` | Boolean filter option for empty values |
+| `datepickerPrevMonth` | `'Previous month'` | `aria-label` of the previous-month button |
+| `datepickerNextMonth` | `'Next month'` | `aria-label` of the next-month button |
+| `noResults` | `'No results'` | Empty state |
+| `loadError` | `'Loading failed'` | Error state of a failed request |
+| `retry` | `'Retry'` | Button of the error state |
+| `listFilters` | `'Filters'` | List mode: filters button and panel |
+| `listSort` | `'Sort'` | List mode: sort button and panel |
+| `listGroup` | `'Group'` | List mode: group button and panel |
+| `listApply` | `'Apply'` | Panel: confirm button |
+| `listReset` | `'Reset'` | Panel: clear all filters |
+| `listClose` | `'Close'` | Panel: `aria-label` of the close button |
+| `listShowMore` | `'Show more'` | Card: show the hidden values |
+| `listShowLess` | `'Show less'` | Card: hide them again |
+| `listNoSort` | `'No sorting'` | Sort panel: first option |
+| `listAscending` | `'Ascending'` | Sort panel |
+| `listDescending` | `'Descending'` | Sort panel |
+| `listOperator` | `'Operator'` | Filter panel: `aria-label` of the operator |
+| `listValue` | `'Value'` | Filter panel: `aria-label` of the value |
+| `listRemoveFilter` | `'Remove filter'` | `aria-label` of a filter chip’s remove button |
+| `pageOf` | `'Page {page} of {total}'` | Compact pager; uses `{page}`, `{total}` |
+| `pageOnly` | `'Page {page}'` | Compact pager when the total is unknown; uses `{page}` |
 
 ### Adding a new built-in locale
 
@@ -1862,3 +1929,116 @@ const grid = new RaccoonGrid({ localeOverride: ptLocale, columns: [...] });
 5. Update the JSDoc `Supported locales:` comment at the top.
 6. `npm run typecheck && npm run build` — both must pass.
 7. Add a flag button to `demo/i18n.html` and open a PR.
+
+---
+
+## 24. Responsive List Mode
+
+Opt-in with `config.responsive`. In a narrow container the grid is drawn as a touch-first list of cards.
+It is another view of the same instance: data, filters, search, sort, groups, page and selection stay, and
+changing mode sends **no request**. The server protocol does not change.
+
+```typescript
+import { RaccoonGrid, escapeHtml } from 'raccoon-tables';
+import 'raccoon-tables/styles/raccoon-tables.css';
+
+const grid = new RaccoonGrid({
+  locale: 'it',
+  theme: 'tabler',
+  dark: 'attribute',
+  checkboxColumn: true,
+  searchBar: true,     // search field in the bar
+  filterBar: true,     // "Filters" button (panel)
+  rowGroupBar: true,   // "Group" button (panel)
+  pagination: { enabled: true, pageSize: 25, pageSizeOptions: [25, 50, 100] },
+  serverAdapter: {
+    url: '/api/tickets',
+    headers: () => ({ 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content }),
+  },
+  responsive: {
+    breakpoint: 640,   // container width in px (default)
+    mode: 'auto',      // 'auto' (default) | 'grid' | 'list'
+    onItemClick: ({ item }) => { location.href = `/tickets/${item.id}`; },
+  },
+  columns: [
+    { id: 'subject',  index: 'subject',    text: 'Subject',  flex: 2, minWidth: 200, responsive: { role: 'title' } },
+    { id: 'code',     index: 'code',       text: 'Code',     width: 90,  responsive: { role: 'subtitle' } },
+    { id: 'status',   index: 'status',     text: 'Status',   width: 110, responsive: { role: 'badge' } },
+    { id: 'customer', index: 'customer',   text: 'Customer', width: 160, responsive: { priority: 1 } },
+    { id: 'created',  index: 'created_at', text: 'Created',  type: 'date', width: 130, responsive: { priority: 2 } },
+    { id: 'internal', index: 'internal',   text: 'Internal', responsive: { role: 'hidden' } },
+    { id: 'actions',  text: '', width: 60, sortable: false, filterable: false, menuItems: false,
+      responsive: { role: 'actions' },
+      render: ({ item }) => `<button type="button" aria-label="Menu" data-id="${escapeHtml(item.id)}">⋮</button>` },
+  ],
+});
+grid.render('#tickets');
+```
+
+### Mode
+
+- The width that counts is the one of the grid's **container**, so a grid in a narrow side panel becomes a
+  list on a desktop too. In a flex or CSS grid layout the container must be able to shrink
+  (`min-width: 0`), otherwise it stays as wide as the table and the list never appears.
+- `'auto'`: list below `breakpoint` (default 640), table again from `breakpoint + 24`. A hidden container
+  (width 0) does not change the mode.
+- `grid.setDisplayMode('list' | 'grid' | 'auto')` forces a mode or follows the width again;
+  `grid.getDisplayMode()` returns what is shown. `raccoon:displayModeChange` fires on every change.
+- An open panel is closed, and its unconfirmed choices dropped, when the mode changes.
+
+### Cards
+
+| `column.responsive.role` | Place |
+|---|---|
+| `title` | Main text. Default: the first visible column without a role |
+| `subtitle` | Secondary text below the title |
+| `badge` | Short status next to the title |
+| `meta` | Labelled value (default). Ordered by `priority`, then column order; three visible, the rest behind "Show more". `label: false` hides the column name |
+| `actions` | Buttons or menu at the end of the card |
+| `hidden` | Not in the card, still in filters, sort and groups |
+
+Values are drawn as in the table: `render`, `format`, types and HTML escaping all apply. Hidden columns are
+not in the cards. Cards have any height: only those near the viewport are in the DOM, and they are measured.
+
+**`renderItem(item, grid)`** replaces the content of the card (not its checkbox).
+⚠ A returned **string is inserted as unescaped HTML**, like `column.render`: wrap every data value with
+`escapeHtml()`, or return an element built with `textContent`.
+
+**Clicks.** Tap, click or Enter on a card calls `onItemClick`; without it, `onRowClick`. Never both, and
+never from a link, button or field in the card. `onRowDblClick` needs a real double click, which touch
+screens do not have: if a double click opens the record in your table, set `onItemClick` as well.
+
+### Bar, panels, pager
+
+| Shown | When |
+|---|---|
+| Search field | `searchBar: true` |
+| Filters button and panel | `filterBar: true` |
+| Sort button and panel (one column) | a sortable column exists |
+| Group button and panel | `rowGroupBar: true` or `rowGroups` set |
+| Select all | `checkboxColumn: true` |
+| Filter chips | filters are active; the button on a chip removes it |
+| Pager: previous, "Page X of Y", next, page size | `pagination.enabled` |
+
+Panels are native `<dialog>` elements: focus stays inside, Esc and a tap outside close without applying.
+"Apply" sends all the changes in **one** request. Allowed operators (`filterSigns`), lookups and the
+`raccoon:before…` events work as in the table. Date filters use the library's own calendar, never the native
+input of the browser.
+
+### Scroll and styling
+
+- Works in page-scroll and fixed-height mode. In page scroll the bar sticks to the top of the viewport; with
+  a fixed page header set `themeVars: { '--rt-list-sticky-top': '56px' }`.
+- With `responsive` set and a coarse pointer (touch), controls are at least 44 px and fields use a 16 px
+  font (no zoom on iOS), in the table too. Table rows keep `rowHeight`: set `rowHeight: 44` for tables
+  used by touch.
+- Animations are off with `prefers-reduced-motion`.
+- Classes: `rt-list-bar`, `rt-list-chip`, `rt-list-item`, `rt-list-title`, `rt-list-subtitle`, `rt-list-badge`,
+  `rt-list-meta`, `rt-list-actions`, `rt-list-group`, `rt-sheet` and its `rt-sheet-*` parts.
+
+### Limits
+
+- Cell range selection, column resize, pinning and reordering exist only in the table.
+- In server mode "select all" selects the loaded page, as in the table.
+- "Show more" closes again when the data are replaced.
+- Server mode: filters, sort and groups need `column.index`, as in the table.

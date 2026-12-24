@@ -485,6 +485,8 @@ export interface ThemeVars {
   '--rt-color-text-group'?: string;
   '--rt-color-primary'?: string;
   '--rt-color-primary-hover'?: string;
+  /** Text on a primary-coloured button. Default: #fff (dark in the Material and Fluent dark schemes). */
+  '--rt-color-on-primary'?: string;
   '--rt-color-danger'?: string;
   '--rt-row-height'?: string;
   '--rt-header-height'?: string;

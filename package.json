@@ -1,6 +1,6 @@
 {
   "name": "raccoon-tables",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Raccoon Tables - High-performance data grid with client-side and server-side modes",
   "type": "module",
   "main": "./dist/raccoon-tables.cjs.js",
