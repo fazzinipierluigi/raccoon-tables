@@ -8,6 +8,7 @@
  */
 
 import { cls } from './cls.js';
+import { popupHost } from './popup.js';
 
 export interface DatePickerOptions {
   value: string | null;
@@ -19,6 +20,11 @@ export interface DatePickerOptions {
   propagateTheme?: (el: HTMLElement) => void;
   todayLabel?: string;
   confirmLabel?: string;
+  prevMonthLabel?: string;
+  nextMonthLabel?: string;
+  clearLabel?: string;
+  /** Called with the close function when the calendar opens, with null when it closes. */
+  onToggle?: (close: (() => void) | null) => void;
 }
 
 export function createDatePicker(opts: DatePickerOptions): HTMLElement {
@@ -59,7 +65,7 @@ export function createDatePicker(opts: DatePickerOptions): HTMLElement {
   const clearBtn = document.createElement('button');
   clearBtn.type = 'button';
   clearBtn.className = cls.datepickerClear;
-  clearBtn.setAttribute('aria-label', 'Clear');
+  clearBtn.setAttribute('aria-label', opts.clearLabel ?? 'Clear');
   clearBtn.innerHTML = '&times;';
   clearBtn.style.display = currentValue ? '' : 'none';
   clearBtn.addEventListener('click', (e) => {
@@ -90,9 +96,10 @@ export function createDatePicker(opts: DatePickerOptions): HTMLElement {
 
     popupEl = buildPopup();
     opts.propagateTheme?.(popupEl);
-    document.body.appendChild(popupEl);
+    popupHost(wrap).appendChild(popupEl);
     positionPopup();
-    setTimeout(() => document.addEventListener('mousedown', outsideClick), 0);
+    opts.onToggle?.(closePopup);
+    setTimeout(() => { if (popupOpen) document.addEventListener('mousedown', outsideClick); }, 0);
   }
 
   function closePopup() {
@@ -102,6 +109,7 @@ export function createDatePicker(opts: DatePickerOptions): HTMLElement {
     popupEl.remove();
     popupEl = null;
     document.removeEventListener('mousedown', outsideClick);
+    opts.onToggle?.(null);
   }
 
   function outsideClick(e: MouseEvent) {
@@ -161,7 +169,7 @@ export function createDatePicker(opts: DatePickerOptions): HTMLElement {
     prevBtn.type = 'button';
     prevBtn.className = cls.dpNavBtn;
     prevBtn.textContent = '‹';
-    prevBtn.setAttribute('aria-label', 'Previous month');
+    prevBtn.setAttribute('aria-label', opts.prevMonthLabel ?? 'Previous month');
     prevBtn.addEventListener('click', () => navigateMonth(-1));
 
     const caption = document.createElement('button');
@@ -173,7 +181,7 @@ export function createDatePicker(opts: DatePickerOptions): HTMLElement {
     nextBtn.type = 'button';
     nextBtn.className = cls.dpNavBtn;
     nextBtn.textContent = '›';
-    nextBtn.setAttribute('aria-label', 'Next month');
+    nextBtn.setAttribute('aria-label', opts.nextMonthLabel ?? 'Next month');
     nextBtn.addEventListener('click', () => navigateMonth(1));
 
     header.appendChild(prevBtn);

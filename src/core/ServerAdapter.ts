@@ -59,9 +59,13 @@ export class ServerAdapter {
    * Trigger an immediate (non-debounced) server request.
    * Used for initial data load and programmatic refreshes.
    */
-  requestImmediate(params: ServerRequestParams, callback: (resp: ServerResponse) => void): void {
+  requestImmediate(
+    params: ServerRequestParams,
+    callback: (resp: ServerResponse) => void,
+    onError?: (err: Error) => void,
+  ): void {
     this._debouncedFetch.cancel();
-    this._doFetch(params, callback);
+    this._doFetch(params, callback, onError);
   }
 
   cancel(): void {
@@ -75,7 +79,11 @@ export class ServerAdapter {
   // Core fetch
   // -------------------------------------------------------------------------
 
-  private async _doFetch(params: ServerRequestParams, callback: (resp: ServerResponse) => void): Promise<void> {
+  private async _doFetch(
+    params: ServerRequestParams,
+    callback: (resp: ServerResponse) => void,
+    onError?: (err: Error) => void,
+  ): Promise<void> {
     if (this.abortController) {
       this.abortController.abort();
     }
@@ -140,6 +148,7 @@ export class ServerAdapter {
       if ((err as Error).name === 'AbortError' || controller.signal.aborted) return; // cancelled, not an error
       this.loading = false;
       if (this.abortController === controller) this.abortController = null;
+      onError?.(err as Error);
       cfg.onError?.(err as Error);
     }
   }

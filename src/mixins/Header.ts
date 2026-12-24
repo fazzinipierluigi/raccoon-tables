@@ -15,6 +15,7 @@ import { isGroupable, isHideable } from '../utils/columnRules.js';
 import { cls } from '../utils/cls.js';
 import { div, span } from '../utils/dom.js';
 import { svg } from '../utils/svg.js';
+import { openPopup } from '../utils/popup.js';
 import { MULTI_LOOKUP_SYNC } from './Filter.js';
 import { minColumnWidth, resizingMode } from './Column.js';
 
@@ -542,8 +543,6 @@ export const HeaderMixin = {
 
     const menu = div(cls.headerCellMenu);
     menu.setAttribute('role', 'menu');
-    this._propagateTheme(menu);
-    document.body.appendChild(menu);
 
     const items: Array<{ text: string; action: () => void; disabled?: boolean }> = [];
 
@@ -640,27 +639,18 @@ export const HeaderMixin = {
       }
     }
 
-    // Position menu
-    const rect = headerCell.getBoundingClientRect();
-    menu.style.position = 'fixed';
-    menu.style.top = `${rect.bottom}px`;
-    menu.style.left = `${rect.left}px`;
-    menu.style.zIndex = '9999';
-
     this._activeHeaderMenu = menu;
-
-    // Close on outside click
-    const closeHandler = (ev: MouseEvent) => {
-      if (!menu.contains(ev.target as Node)) {
-        this.closeHeaderCellMenu();
-        document.removeEventListener('mousedown', closeHandler);
-      }
-    };
-    setTimeout(() => document.addEventListener('mousedown', closeHandler), 0);
+    this._closeHeaderMenu = openPopup(this, menu, {
+      anchor: headerCell,
+      toggle: null,
+      onClose: () => {
+        if (this._activeHeaderMenu === menu) this._activeHeaderMenu = undefined;
+      },
+    });
   },
 
   closeHeaderCellMenu(this: Grid): void {
-    this._activeHeaderMenu?.remove();
-    this._activeHeaderMenu = undefined;
+    this._closeHeaderMenu?.();
+    this._closeHeaderMenu = undefined;
   },
 };

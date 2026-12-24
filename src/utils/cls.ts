@@ -86,8 +86,12 @@ export const cls = {
   columnDragGhost:           'rt-column-drag-ghost',
   columnDragging:            'rt-column-dragging',
 
-  // Loading
+  // Loading, error and empty states
   loading:                   'rt-loading',
+  error:                     'rt-error',
+  errorRetry:                'rt-error-retry',
+  empty:                     'rt-empty',
+  bodyEmpty:                 'rt-body-empty',
 
   // Pagination
   pagination:                'rt-pagination',

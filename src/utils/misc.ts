@@ -1,6 +1,7 @@
 /**
  * Miscellaneous utility functions for Raccoon Tables.
  */
+import type { RaccoonLocale } from './i18n.js';
 
 /** Capitalize the first letter of a string. */
 export function capitalizeFirstLetter(str: string): string {
@@ -76,6 +77,39 @@ export function generateUID(prefix = 'rt'): string {
 /** Clamp a number between min and max. */
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+/** Locale key of each operator label. The English label itself is the internal key (icons, codes). */
+const SIGN_LOCALE_KEYS: Record<string, keyof RaccoonLocale> = {
+  'Clear': 'filterClear',
+  'List': 'signIn',
+  'Contains': 'signContains',
+  'Not Contains': 'signNotContains',
+  'Equals': 'signEquals',
+  'Not Equals': 'signNotEquals',
+  'Empty': 'signEmpty',
+  'Not Empty': 'signNotEmpty',
+  'Starts with': 'signStartsWith',
+  'Ends with': 'signEndsWith',
+  'Regex': 'signRegex',
+  'Greater Than': 'signGreater',
+  'Less Than': 'signLess',
+  'Greater or Equal': 'signGreaterEqual',
+  'Less or Equal': 'signLessEqual',
+  'Positive': 'signPositive',
+  'Negative': 'signNegative',
+  'True': 'filterTrue',
+  'False': 'filterFalse',
+  'After': 'signAfter',
+  'Before': 'signBefore',
+  'After or Equal': 'signAfterEqual',
+  'Before or Equal': 'signBeforeEqual',
+};
+
+/** Translated name of an operator, given its internal (English) label. */
+export function signLabel(text: string, locale: RaccoonLocale): string {
+  const key = SIGN_LOCALE_KEYS[text];
+  return key ? locale[key] : text;
 }
 
 /** Map sign text labels to internal sign codes. */

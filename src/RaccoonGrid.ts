@@ -89,6 +89,13 @@ export class RaccoonGrid<T extends RowData = RowData> {
   paginationEl: HTMLElement | null = null;
   loadingEl: HTMLElement | null = null;
   searchBarEl: HTMLElement | null = null;
+  emptyEl: HTMLElement | null = null;
+  errorEl: HTMLElement | null = null;
+
+  /** Close functions of the open floating popups. */
+  _popups: Set<() => void> = new Set();
+  /** False until there is data to judge: server mode before the first response. */
+  _dataReady: boolean;
 
   // ---- core ----
   store: Store;
@@ -119,6 +126,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
 
   // ---- menu/list state ----
   _activeHeaderMenu: HTMLElement | undefined;
+  _closeHeaderMenu: (() => void) | undefined;
   _activeFilterSignList: HTMLElement | undefined;
 
   // ---- pagination state ----
@@ -166,6 +174,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
     }
 
     // Store
+    this._dataReady = !config.serverAdapter;
     this.store = new Store({
       data: (config.data as GridItem[] | undefined) ?? [],
       rowGroups: filterGroupable(
@@ -510,6 +519,9 @@ export class RaccoonGrid<T extends RowData = RowData> {
       window.removeEventListener('resize', this._windowResizeHandler);
       this._windowResizeHandler = undefined;
     }
+    this._closePopups();
+    if (this._touchAnimFrame) cancelAnimationFrame(this._touchAnimFrame);
+    this._touchAnimFrame = 0;
     this.scroller.detach();
     this._darkObserver?.disconnect();
     this._darkObserver = undefined;
@@ -522,6 +534,8 @@ export class RaccoonGrid<T extends RowData = RowData> {
     this.filterBarRowEl = null;
     this.bodyEl = null;
     this.fakeScrollEl = null;
+    this.emptyEl = null;
+    this.errorEl = null;
   }
 
   // -------------------------------------------------------------------------
@@ -971,10 +985,12 @@ export class RaccoonGrid<T extends RowData = RowData> {
       globalSearch: this._globalSearch,
     });
 
+    this._hideError();
     this._showLoading();
 
     this.serverAdapter.requestImmediate(params, (resp: ServerResponse) => {
       this._hideLoading();
+      this._dataReady = true;
       // -1 sentinel = server did not return a total (hasKnownLastPage = false)
       this.store.serverTotal = (resp.total !== undefined && resp.total >= 0) ? resp.total : -1;
       this.store.setServerData(resp.data as GridItem[], resp.groups);
@@ -985,7 +1001,53 @@ export class RaccoonGrid<T extends RowData = RowData> {
       if (this.config.pagination?.enabled) this._renderPagination();
       this.config.onServerResponse?.(resp);
       this._emit('raccoon:dataLoaded', { grid: this, total: resp.total ?? -1, source: 'server' });
+    }, () => {
+      this._hideLoading();
+      this._showError();
     });
+  }
+
+  _showError(): void {
+    if (!this.el || !this.bodyEl) return;
+    this._hideError();
+    const box = div(cls.error);
+    box.setAttribute('role', 'alert');
+    const text = document.createElement('span');
+    text.textContent = this._locale.loadError;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = cls.errorRetry;
+    btn.textContent = this._locale.retry;
+    btn.addEventListener('click', () => this._doServerRequest());
+    box.append(text, btn);
+    this.bodyEl.after(box);
+    this.errorEl = box;
+  }
+
+  _hideError(): void {
+    this.errorEl?.remove();
+    this.errorEl = null;
+  }
+
+  /** Show or remove the "no results" message; called after every row rendering. */
+  _updateEmptyState(): void {
+    if (!this.bodyEl) return;
+    const empty = this._dataReady && this.scroller.totalRows <= 0;
+    if (empty === !!this.emptyEl) return;
+    if (empty) {
+      this.emptyEl = div(cls.empty);
+      this.emptyEl.setAttribute('role', 'status');
+      this.emptyEl.textContent = this._locale.noResults;
+      this.bodyEl.prepend(this.emptyEl);
+    } else {
+      this.emptyEl!.remove();
+      this.emptyEl = null;
+    }
+    this.bodyEl.classList.toggle(cls.bodyEmpty, empty);
+  }
+
+  _closePopups(): void {
+    for (const close of [...this._popups]) close();
   }
 
   _showLoading(): void {
@@ -1054,6 +1116,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
   _createLookupFilterSelect(_col: ColumnDef): HTMLElement { throw new Error('mixin not applied'); }
   _createMultiLookupFilter(_col: ColumnDef): HTMLElement { throw new Error('mixin not applied'); }
   _createDateFilterField(_col: ColumnDef): HTMLElement { throw new Error('mixin not applied'); }
+  _createDatePicker(_col: ColumnDef, _opts: { value: string | null; onChange: (iso: string | null) => void }): HTMLElement { throw new Error('mixin not applied'); }
 
   prepareColumns(): void { throw new Error('mixin not applied'); }
   prepareColumn(_col: ColumnDef): ColumnDef { throw new Error('mixin not applied'); }

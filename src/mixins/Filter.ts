@@ -12,12 +12,19 @@ import type { ColumnDef, FilterSign, LookupConfig, LookupOption } from '../types
 import { warn } from '../utils/columnRules.js';
 import { cls } from '../utils/cls.js';
 import { div, input } from '../utils/dom.js';
-import { TEXT_TO_SIGN, SIGN_TO_TEXT } from '../utils/misc.js';
+import { SIGN_TO_TEXT, signLabel } from '../utils/misc.js';
 import { svg, FILTER_SIGN_ICONS } from '../utils/svg.js';
 import { debounce } from '../utils/debounce.js';
 import { createDatePicker } from '../utils/datepicker.js';
+import { openPopup } from '../utils/popup.js';
 
 type Grid = RaccoonGrid<Record<string, unknown>>;
+
+/** Show an operator (internal label) on a sign button: icon plus translated tooltip. */
+function setSignButton(grid: Grid, btn: HTMLElement, text: string): void {
+  btn.title = signLabel(text, grid._locale);
+  btn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="${FILTER_SIGN_ICONS[text] ?? ''}"/></svg>`;
+}
 
 /** New filter for a column; `null` removes the column's filters. */
 export interface FilterChange {
@@ -181,8 +188,7 @@ export const FilterMixin = {
     const signBtn = div(cls.filterFieldSign);
     const activeFilter = this.store.filters.find(f => f.column.id === col.id);
     const activeSign: FilterSign = activeFilter?.sign ?? this._defaultFilterSign(col, '=');
-    signBtn.title = SIGN_TO_TEXT[activeSign] ?? 'Contains';
-    signBtn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="${FILTER_SIGN_ICONS[signBtn.title] ?? ''}"/></svg>`;
+    setSignButton(this, signBtn, SIGN_TO_TEXT[activeSign] ?? 'Contains');
 
     let currentSign: FilterSign = activeSign;
 
@@ -190,9 +196,7 @@ export const FilterMixin = {
       e.stopPropagation();
       this.showFilterSignList(col, signBtn, (sign) => {
         currentSign = sign;
-        const text = SIGN_TO_TEXT[sign] ?? 'Contains';
-        signBtn.title = text;
-        signBtn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="${FILTER_SIGN_ICONS[text] ?? ''}"/></svg>`;
+        setSignButton(this, signBtn, SIGN_TO_TEXT[sign] ?? 'Contains');
         const val = filterInput.value.trim();
         if (val || sign === 'empty' || sign === '!empty' || sign === 'T' || sign === 'F' || sign === '+' || sign === '-') {
           this.filter(col, val || null, sign, true);
@@ -247,7 +251,7 @@ export const FilterMixin = {
       { label: loc.filterAll,   sign: '' },
       { label: loc.filterTrue,  sign: 'T' },
       { label: loc.filterFalse, sign: 'F' },
-      { label: 'Null / Empty',  sign: 'empty' },
+      { label: loc.filterNull,  sign: 'empty' },
     ];
 
     for (const opt of OPTIONS) {
@@ -394,22 +398,15 @@ export const FilterMixin = {
 
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (this._activeFilterSignList && !this._activeFilterSignList.isConnected) {
-        this._activeFilterSignList = undefined;
-      }
-      if (this._activeFilterSignList) {
-        const wasMine = this._activeFilterSignList.dataset['colId'] === col.id;
-        this._activeFilterSignList.remove();
-        this._activeFilterSignList = undefined;
-        btn.setAttribute('aria-expanded', 'false');
-        if (wasMine) return;
-      }
+      const wasMine = this._activeFilterSignList?.dataset['colId'] === col.id;
+      this._closePopups();
+      if (wasMine) return;
 
       const list = div([cls.filterSignList, cls.filterMultiList]);
       list.dataset['colId'] = col.id;
       list.setAttribute('role', 'listbox');
       list.setAttribute('aria-multiselectable', 'true');
-      this._propagateTheme(list);
+      let close: () => void = () => {};
 
       if (!options) {
         const msg = div(cls.filterSignItem);
@@ -445,33 +442,21 @@ export const FilterMixin = {
           clear.textContent = this._locale.filterClear;
           clear.addEventListener('click', () => {
             apply([]);
-            list.remove();
-            this._activeFilterSignList = undefined;
-            btn.setAttribute('aria-expanded', 'false');
+            close();
           });
           list.appendChild(clear);
         }
       }
 
-      document.body.appendChild(list);
-      const rect = btn.getBoundingClientRect();
-      list.style.position = 'fixed';
-      list.style.top = `${rect.bottom}px`;
-      list.style.zIndex = '9999';
-      const lw = list.offsetWidth;
-      list.style.left = `${Math.max(0, Math.min(rect.left, window.innerWidth - lw - 4))}px`;
-      this._activeFilterSignList = list;
-      btn.setAttribute('aria-expanded', 'true');
-
-      const close = (ev: MouseEvent) => {
-        if (!list.contains(ev.target as Node) && ev.target !== btn) {
-          list.remove();
+      close = openPopup(this, list, {
+        anchor: btn,
+        onClose: () => {
           if (this._activeFilterSignList === list) this._activeFilterSignList = undefined;
           btn.setAttribute('aria-expanded', 'false');
-          document.removeEventListener('mousedown', close);
-        }
-      };
-      setTimeout(() => document.addEventListener('mousedown', close), 0);
+        },
+      });
+      this._activeFilterSignList = list;
+      btn.setAttribute('aria-expanded', 'true');
     });
 
     sync();
@@ -479,46 +464,30 @@ export const FilterMixin = {
   },
 
   showFilterSignList(this: Grid, col: ColumnDef, signBtn: HTMLElement, onSelect: (sign: FilterSign) => void): void {
-    // Close any open sign list
-    this._activeFilterSignList?.remove();
-
+    this._closePopups();
     const list = div(cls.filterSignList);
-    this._propagateTheme(list);
-    document.body.appendChild(list);
+    let close: () => void = () => {};
 
-    const signs = this._getSignsForColumn(col);
-
-    for (const { text, sign } of signs) {
+    for (const { text, sign } of this._getSignsForColumn(col)) {
       const item = div(cls.filterSignItem);
-      const iconPath = FILTER_SIGN_ICONS[text] ?? '';
-      item.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="${iconPath}"/></svg><span>${text}</span>`;
+      item.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="${FILTER_SIGN_ICONS[text] ?? ''}"/></svg>`;
+      const label = document.createElement('span');
+      label.textContent = signLabel(text, this._locale);
+      item.appendChild(label);
       item.addEventListener('click', () => {
         onSelect(sign);
-        list.remove();
-        this._activeFilterSignList = undefined;
+        close();
       });
       list.appendChild(item);
     }
 
-    // Position — clamp right edge to viewport
-    const rect = signBtn.getBoundingClientRect();
-    list.style.position = 'fixed';
-    list.style.top = `${rect.bottom}px`;
-    list.style.zIndex = '9999';
-    const listW = list.offsetWidth;
-    const clampedLeft = Math.max(0, Math.min(rect.left, window.innerWidth - listW - 4));
-    list.style.left = `${clampedLeft}px`;
-
+    close = openPopup(this, list, {
+      anchor: signBtn,
+      onClose: () => {
+        if (this._activeFilterSignList === list) this._activeFilterSignList = undefined;
+      },
+    });
     this._activeFilterSignList = list;
-
-    const closeHandler = (ev: MouseEvent) => {
-      if (!list.contains(ev.target as Node) && ev.target !== signBtn) {
-        list.remove();
-        this._activeFilterSignList = undefined;
-        document.removeEventListener('mousedown', closeHandler);
-      }
-    };
-    setTimeout(() => document.addEventListener('mousedown', closeHandler), 0);
   },
 
   _createDateFilterField(this: Grid, col: ColumnDef): HTMLElement {
@@ -534,23 +503,15 @@ export const FilterMixin = {
 
     // Sign button
     const signBtn = div(cls.filterFieldSign);
-    const activeText = DATE_SIGNS.find(s => s.sign === currentSign)?.text ?? 'Equals';
-    signBtn.title = activeText;
-    signBtn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="${FILTER_SIGN_ICONS[activeText] ?? ''}"/></svg>`;
+    const textOf = (sign: FilterSign) => DATE_SIGNS.find(s => s.sign === sign)?.text ?? 'Equals';
+    setSignButton(this, signBtn, textOf(currentSign));
 
     // Track picker value locally for sign changes
     let pickerValue: string | null = activeValue;
 
     // Date / datetime picker
-    const picker = createDatePicker({
+    const picker = this._createDatePicker(col, {
       value: activeValue,
-      type: col.type as 'date' | 'datetime',
-      placeholder: col.filterPlaceholder ?? '',
-      locale: this.config.locale,
-      weekStart: 1,
-      propagateTheme: (el) => this._propagateTheme(el),
-      todayLabel: this._locale.datepickerToday ?? 'Today',
-      confirmLabel: this._locale.datepickerConfirm ?? 'Confirm',
       onChange: (iso) => {
         pickerValue = iso;
         if (iso) {
@@ -566,57 +527,51 @@ export const FilterMixin = {
 
     signBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      // Build sign list in-place using showFilterSignList override
-      const list = div(cls.filterSignList);
-      this._propagateTheme(list);
-      document.body.appendChild(list);
+      this.showFilterSignList(col, signBtn, (sign) => {
+        currentSign = sign;
+        setSignButton(this, signBtn, textOf(sign));
 
-      for (const { text, sign } of DATE_SIGNS) {
-        const item = div(cls.filterSignItem);
-        const iconPath = FILTER_SIGN_ICONS[text] ?? '';
-        item.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="${iconPath}"/></svg><span>${text}</span>`;
-        item.addEventListener('click', () => {
-          currentSign = sign;
-          signBtn.title = text;
-          signBtn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="${FILTER_SIGN_ICONS[text] ?? ''}"/></svg>`;
-          list.remove();
-          document.removeEventListener('mousedown', closeList);
-          this._activeFilterSignList = undefined;
-
-          const valueless = VALUELESS.includes(sign);
-          picker.style.display = valueless ? 'none' : '';
-          if (valueless) {
-            this.filter(col, null, sign, true);
-          } else {
-            if (pickerValue) this.filter(col, pickerValue, sign, true);
-            else this.clearFilter(col);
-          }
-        });
-        list.appendChild(item);
-      }
-
-      const rect = signBtn.getBoundingClientRect();
-      list.style.position = 'fixed';
-      list.style.top = `${rect.bottom}px`;
-      list.style.zIndex = '9999';
-      const lw = list.offsetWidth;
-      list.style.left = `${Math.max(0, Math.min(rect.left, window.innerWidth - lw - 4))}px`;
-
-      this._activeFilterSignList = list;
-
-      const closeList = (ev: MouseEvent) => {
-        if (!list.contains(ev.target as Node) && ev.target !== signBtn) {
-          list.remove();
-          this._activeFilterSignList = undefined;
-          document.removeEventListener('mousedown', closeList);
+        const valueless = VALUELESS.includes(sign);
+        picker.style.display = valueless ? 'none' : '';
+        if (valueless) {
+          this.filter(col, null, sign, true);
+        } else {
+          if (pickerValue) this.filter(col, pickerValue, sign, true);
+          else this.clearFilter(col);
         }
-      };
-      setTimeout(() => document.addEventListener('mousedown', closeList), 0);
+      });
     });
 
     wrapper.appendChild(signBtn);
     wrapper.appendChild(picker);
     return wrapper;
+  },
+
+  /** The library's date / datetime picker, set up with this grid's locale and theme. */
+  _createDatePicker(
+    this: Grid,
+    col: ColumnDef,
+    opts: { value: string | null; onChange: (iso: string | null) => void },
+  ): HTMLElement {
+    let closeOpen: (() => void) | null = null;
+    return createDatePicker({
+      ...opts,
+      type: col.type as 'date' | 'datetime',
+      placeholder: col.filterPlaceholder ?? '',
+      locale: this.config.locale,
+      weekStart: 1,
+      propagateTheme: (el) => this._propagateTheme(el),
+      todayLabel: this._locale.datepickerToday,
+      confirmLabel: this._locale.datepickerConfirm,
+      prevMonthLabel: this._locale.datepickerPrevMonth,
+      nextMonthLabel: this._locale.datepickerNextMonth,
+      clearLabel: this._locale.filterClear,
+      onToggle: (close) => {
+        if (closeOpen) this._popups.delete(closeOpen);
+        closeOpen = close;
+        if (close) this._popups.add(close);
+      },
+    });
   },
 
   /** Allowed operators for a column (`filterSigns` ?? `defaultFilterSigns`); undefined = no restriction. */

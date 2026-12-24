@@ -378,6 +378,7 @@ export const BodyMixin = {
   },
 
   updateFakeScroller(this: Grid): void {
+    this._updateEmptyState();
     const total = this.scroller.totalRows;
     const rowHeight = this.config.rowHeight ?? 32;
     const totalW = getTotalColumnsWidth(this.visibleColumns, !!this.config.checkboxColumn, this.config.defaultColumnWidth ?? 100);

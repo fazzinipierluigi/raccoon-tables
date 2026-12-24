@@ -361,6 +361,7 @@ export class Store {
   setData(data: GridItem[]): void {
     this.sortedData = undefined;
     this.filteredData = undefined;
+    this.displayedData = undefined;
     this.data = data;
     this.selectedItemsMap = new Map();
     this.selectedRowGroupsChildren = {};

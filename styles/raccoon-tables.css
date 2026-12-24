@@ -504,27 +504,31 @@ body.rt-resizing {
 .rt-filter-bar-cell {
   height: var(--rt-header-height);
   display: flex;
-  align-items: center;
-  padding: 2px 4px;
+  align-items: stretch;
   border-right: 1px solid var(--rt-color-border);
   flex-shrink: 0;
   overflow: hidden;
 }
 
+/* The focus ring follows the whole cell: the field fills it and draws no ring of its own */
+.rt-filter-bar-cell:focus-within {
+  outline: 2px solid var(--rt-color-border-focus);
+  outline-offset: -2px;
+  background: var(--rt-color-bg);
+}
+
 .rt-filter-field-wrap {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   width: 100%;
-  gap: 2px;
 }
 
 .rt-filter-field-sign {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  padding: 2px;
+  padding: 0 5px;
   cursor: pointer;
-  border-radius: 3px;
   color: var(--rt-color-text-secondary);
   transition: background var(--rt-transition);
 }
@@ -533,23 +537,21 @@ body.rt-resizing {
   background: var(--rt-color-border);
 }
 
-.rt-filter-field-input {
+.rt-filter-field-input,
+.rt-filter-field-select,
+.rt-filter-multi-btn {
   flex: 1;
   min-width: 0;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  padding: 2px 5px;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0 6px;
   font-size: 12px;
   font-family: var(--rt-font-family);
   background: transparent;
   color: var(--rt-color-text);
   outline: none;
-  transition: border-color var(--rt-transition), background var(--rt-transition);
-}
-
-.rt-filter-field-input:focus {
-  border-color: var(--rt-color-border-focus);
-  background: var(--rt-color-bg);
 }
 
 .rt-filter-field-input::placeholder {
@@ -559,24 +561,8 @@ body.rt-resizing {
 
 /* Dropdown filter (boolean & lookup columns) */
 .rt-filter-field-select {
-  flex: 1;
-  min-width: 0;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  padding: 2px 4px;
-  font-size: 12px;
-  font-family: var(--rt-font-family);
-  background: transparent;
-  color: var(--rt-color-text);
-  outline: none;
   cursor: pointer;
-  transition: border-color var(--rt-transition), background var(--rt-transition);
   appearance: auto;
-}
-
-.rt-filter-field-select:focus {
-  border-color: var(--rt-color-border-focus);
-  background: var(--rt-color-bg);
 }
 
 .rt-filter-field-select:disabled {
@@ -613,26 +599,12 @@ body.rt-resizing {
 /* ---- Multi-select lookup filter ---- */
 
 .rt-filter-multi-btn {
-  flex: 1;
-  min-width: 0;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  padding: 2px 4px;
-  font-size: 12px;
-  font-family: var(--rt-font-family);
-  background: transparent;
   color: var(--rt-color-text-secondary);
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
-}
-
-.rt-filter-multi-btn:focus-visible {
-  outline: none;
-  border-color: var(--rt-color-border-focus);
-  background: var(--rt-color-bg);
 }
 
 .rt-filter-multi-btn.rt-filter-multi-btn-active {
@@ -880,6 +852,61 @@ body.rt-column-dragging {
 }
 
 /* ============================================================
+   Empty and error states
+   ============================================================ */
+
+.rt-body.rt-body-empty {
+  min-height: 96px;
+}
+
+/* Sticky: stays centred in view when the (empty) grid scrolls sideways to reach other filters */
+.rt-empty {
+  position: sticky;
+  left: 0;
+  width: 100%;
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--rt-color-text-secondary);
+}
+
+/* Sticky: visible at the bottom of the viewport when the grid scrolls with the page */
+.rt-error {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-top: 2px solid var(--rt-color-danger);
+  background: var(--rt-color-bg);
+  color: var(--rt-color-text);
+}
+
+.rt-error-retry {
+  flex-shrink: 0;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--rt-color-border);
+  border-radius: var(--rt-border-radius);
+  background: var(--rt-color-bg);
+  color: var(--rt-color-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rt-error-retry:hover {
+  background: var(--rt-color-bg-hover);
+}
+
+.rt-error-retry:focus-visible {
+  outline: 2px solid var(--rt-color-border-focus);
+  outline-offset: 1px;
+}
+
+/* ============================================================
    Pagination
    ============================================================ */
 
@@ -1020,7 +1047,7 @@ body.rt-column-dragging {
 .rt-datepicker-wrap {
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   flex: 1;
   min-width: 0;
 }
@@ -1028,9 +1055,10 @@ body.rt-column-dragging {
 .rt-datepicker-input {
   flex: 1;
   min-width: 0;
-  height: 22px;
-  border: 1px solid transparent;
-  border-radius: 3px;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
   padding: 0 24px 0 6px;
   font-size: 12px;
   font-family: var(--rt-font-family);
@@ -1041,13 +1069,6 @@ body.rt-column-dragging {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: border-color var(--rt-transition), background var(--rt-transition);
-}
-
-.rt-datepicker-input:focus,
-.rt-datepicker-input--open {
-  border-color: var(--rt-color-border-focus);
-  background: var(--rt-color-bg);
 }
 
 .rt-datepicker-clear {
@@ -1801,9 +1822,6 @@ body.rt-column-dragging {
   font-size: 0.875rem;
 }
 /* Tabler 1.6+ focus: 2px outline in the focus-ring color */
-.rt-wrap.rt-theme-tabler .rt-filter-field-input:focus,
-.rt-wrap.rt-theme-tabler .rt-filter-field-select:focus,
-.rt-wrap.rt-theme-tabler .rt-filter-multi-btn:focus-visible,
 .rt-wrap.rt-theme-tabler .rt-header-cell-menu-btn:focus-visible,
 .rt-wrap.rt-theme-tabler .rt-pagination-btn:focus-visible {
   outline: 2px solid var(--rt-color-border-focus);
