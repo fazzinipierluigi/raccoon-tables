@@ -9,7 +9,7 @@
  *   - ServerAdapter: AJAX mode
  *   - Mixins: domain-specific DOM + interaction logic
  *     (Body, Header, Sort, Filter, Column, Edit, Selection, KeyNavigation,
- *      Scroll, RowGroup, RowGroupBar, ColumnDrag)
+ *      Scroll, RowGroup, RowGroupBar, ColumnDrag, ListView, ListToolbar)
  *
  * DOM structure produced by render():
  *   <div class="rt-wrap">
@@ -44,6 +44,8 @@ import type {
   ThemeVars,
   DarkMode,
   RaccoonEventMap,
+  DisplayMode,
+  DisplayModeSetting,
 } from './types.js';
 import { Store } from './core/Store.js';
 import { Scroller } from './core/Scroller.js';
@@ -66,6 +68,8 @@ import { ScrollMixin } from './mixins/Scroll.js';
 import { RowGroupMixin } from './mixins/RowGroup.js';
 import { RowGroupBarMixin } from './mixins/RowGroupBar.js';
 import { ColumnDragMixin } from './mixins/ColumnDrag.js';
+import { ListViewMixin, type ListState } from './mixins/ListView.js';
+import { ListToolbarMixin } from './mixins/ListToolbar.js';
 
 // Re-export so mixin files can refer to RaccoonGrid type without circular import
 export type { CellRange, ActiveCell };
@@ -129,6 +133,13 @@ export class RaccoonGrid<T extends RowData = RowData> {
   _closeHeaderMenu: (() => void) | undefined;
   _activeFilterSignList: HTMLElement | undefined;
 
+  // ---- display mode ----
+  _displaySetting: DisplayModeSetting | undefined;
+  /** State of the list display mode; null while the grid is a table. */
+  _list: ListState | null = null;
+  /** Close the open list panel. */
+  _closeSheet: (() => void) | undefined;
+
   // ---- pagination state ----
   _currentPage = 1;
   _pageSize: number;
@@ -153,6 +164,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
   /** True when no `height` config — grid scrolls with the page instead of internally. */
   _pageScrollMode = false;
   _windowScrollHandler: (() => void) | undefined;
+  _scrollAbort: AbortController | undefined;
   _windowResizeHandler: (() => void) | undefined;
   _resizeFrame = 0;
 
@@ -290,6 +302,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
 
     // Prepare columns
     this.prepareColumns();
+    this._initDisplayMode();
     this.applyFlexColumns();
 
     // Attach scroller (starts ResizeObserver)
@@ -497,7 +510,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
 
   _propagateTheme(target: HTMLElement): void {
     if (!this.el) return;
-    const THEME_CLASSES = ['rt-theme-material', 'rt-theme-fluent', 'rt-theme-tabler', 'rt-dark', 'rt-light'] as const;
+    const THEME_CLASSES = ['rt-theme-material', 'rt-theme-fluent', 'rt-theme-tabler', 'rt-dark', 'rt-light', 'rt-responsive'] as const;
     for (const c of THEME_CLASSES) {
       if (this.el.classList.contains(c)) target.classList.add(c);
     }
@@ -509,10 +522,9 @@ export class RaccoonGrid<T extends RowData = RowData> {
   }
 
   destroy(): void {
-    if (this._windowScrollHandler) {
-      window.removeEventListener('scroll', this._windowScrollHandler);
-      this._windowScrollHandler = undefined;
-    }
+    this._closeSheet?.();
+    this._disposeList();
+    this._removeScrollListeners();
     if (this._resizeFrame) cancelAnimationFrame(this._resizeFrame);
     this._resizeFrame = 0;
     if (this._windowResizeHandler) {
@@ -520,8 +532,6 @@ export class RaccoonGrid<T extends RowData = RowData> {
       this._windowResizeHandler = undefined;
     }
     this._closePopups();
-    if (this._touchAnimFrame) cancelAnimationFrame(this._touchAnimFrame);
-    this._touchAnimFrame = 0;
     this.scroller.detach();
     this._darkObserver?.disconnect();
     this._darkObserver = undefined;
@@ -583,6 +593,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
     this._resizeFrame = requestAnimationFrame(() => {
       this._resizeFrame = 0;
       if (!this.bodyEl) return; // destroyed
+      this._syncDisplayMode();
       if (this._pageScrollMode) this.scroller.viewHeight = window.innerHeight;
       if (this.applyFlexColumns()) this._applyColumnWidthsLive();
       this.renderVisibleRows();
@@ -652,13 +663,13 @@ export class RaccoonGrid<T extends RowData = RowData> {
     }
     this.store.applyFilters();
 
-    // 8. Apply pagination
+    // 6. Apply pagination
     if (layout.pagination && this.config.pagination?.enabled) {
       this._pageSize = layout.pagination.pageSize;
       this._currentPage = layout.pagination.page;
     }
 
-    // 9. Re-render
+    // 7. Re-render
     this.clearRows();
     this.renderHeader();
     if (this.config.filterBar) this.updateFilterBarCells();
@@ -824,13 +835,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
         if (size === pageSize) opt.selected = true;
         sel.appendChild(opt);
       }
-      sel.addEventListener('change', () => {
-        this._pageSize = Number(sel.value);
-        this._currentPage = 1;
-        if (!this.config.serverAdapter) this._applyPagination();
-        else this._doServerRequest();
-        this._renderPagination();
-      });
+      sel.addEventListener('change', () => this._setPageSize(Number(sel.value)));
       sizeWrap.appendChild(sel);
       wrap.appendChild(sizeWrap);
     }
@@ -893,6 +898,14 @@ export class RaccoonGrid<T extends RowData = RowData> {
 
     wrap.appendChild(navWrap);
     this.paginationEl.appendChild(wrap);
+  }
+
+  _setPageSize(size: number): void {
+    this._pageSize = size;
+    this._currentPage = 1;
+    if (!this.config.serverAdapter) this._applyPagination();
+    else this._doServerRequest();
+    this._renderPagination();
   }
 
   _createPageBtn(iconHtml: string, onClick: () => void, disabled: boolean, ariaLabel?: string): HTMLButtonElement {
@@ -1081,6 +1094,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
   renderRow(_item: GridItem, _rowIndex: number): HTMLElement { throw new Error('mixin not applied'); }
   renderRowGroup(_item: GridItem, _rowIndex: number): HTMLElement { throw new Error('mixin not applied'); }
   createCell(_item: GridItem, _col: ColumnDef, _rowIndex: number): HTMLElement { throw new Error('mixin not applied'); }
+  fillCell(_el: HTMLElement, _item: GridItem, _col: ColumnDef, _rowIndex: number): void { throw new Error('mixin not applied'); }
   getCellDisplayValue(_params: unknown): string { throw new Error('mixin not applied'); }
   updateCellPositions(): void { throw new Error('mixin not applied'); }
   updateFakeScroller(): void { throw new Error('mixin not applied'); }
@@ -1143,6 +1157,13 @@ export class RaccoonGrid<T extends RowData = RowData> {
 
   initKeyNavigation(): void { throw new Error('mixin not applied'); }
   initScrollListeners(): void { throw new Error('mixin not applied'); }
+  _removeScrollListeners(): void { throw new Error('mixin not applied'); }
+
+  getDisplayMode(): DisplayMode { throw new Error('mixin not applied'); }
+  setDisplayMode(_mode: DisplayModeSetting): void { throw new Error('mixin not applied'); }
+  _initDisplayMode(): void { throw new Error('mixin not applied'); }
+  _syncDisplayMode(): void { throw new Error('mixin not applied'); }
+  _disposeList(): void { throw new Error('mixin not applied'); }
 
   expand(_group: string): void { throw new Error('mixin not applied'); }
   collapse(_group: string): void { throw new Error('mixin not applied'); }
@@ -1205,6 +1226,8 @@ const MIXINS = [
   RowGroupMixin,
   RowGroupBarMixin,
   ColumnDragMixin,
+  ListViewMixin,
+  ListToolbarMixin,
 ];
 
 for (const mixin of MIXINS) {

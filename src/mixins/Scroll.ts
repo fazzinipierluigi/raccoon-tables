@@ -17,17 +17,30 @@ type Grid = RaccoonGrid<Record<string, unknown>>;
 const SCROLL_THRESHOLD = 5; // px, ignore tiny jitter
 
 export const ScrollMixin = {
+  /** Drop the listeners of the current display mode. */
+  _removeScrollListeners(this: Grid): void {
+    this._scrollAbort?.abort();
+    this._scrollAbort = undefined;
+    if (this._windowScrollHandler) window.removeEventListener('scroll', this._windowScrollHandler);
+    this._windowScrollHandler = undefined;
+    if (this._touchAnimFrame) cancelAnimationFrame(this._touchAnimFrame);
+    this._touchAnimFrame = 0;
+  },
+
   initScrollListeners(this: Grid): void {
     if (!this.bodyEl) return;
+    this._removeScrollListeners();
+    this._scrollAbort = new AbortController();
+    const { signal } = this._scrollAbort;
 
     if (this._pageScrollMode) {
       // Page-scroll mode: vertical is handled by the browser / window scroll.
       // Only intercept horizontal wheel and body horizontal scroll (for header sync).
-      this.bodyEl.addEventListener('scroll', () => this._onNativeScroll(), { passive: true });
-      this.bodyEl.addEventListener('wheel', (e) => this._onMouseWheelHorizontal(e), { passive: false });
-      this.bodyEl.addEventListener('touchstart', (e) => this._onTouchStart(e), { passive: true });
-      this.bodyEl.addEventListener('touchmove', (e) => this._onTouchMoveHorizontal(e), { passive: false });
-      this.bodyEl.addEventListener('touchend', () => this._onTouchEnd(), { passive: true });
+      this.bodyEl.addEventListener('scroll', () => this._onNativeScroll(), { passive: true, signal });
+      this.bodyEl.addEventListener('wheel', (e) => this._onMouseWheelHorizontal(e), { passive: false, signal });
+      this.bodyEl.addEventListener('touchstart', (e) => this._onTouchStart(e), { passive: true, signal });
+      this.bodyEl.addEventListener('touchmove', (e) => this._onTouchMoveHorizontal(e), { passive: false, signal });
+      this.bodyEl.addEventListener('touchend', () => this._onTouchEnd(), { passive: true, signal });
 
       // Window scroll drives virtual row range
       const onWindowScroll = () => this._onWindowScroll();
@@ -36,11 +49,11 @@ export const ScrollMixin = {
       this._windowScrollHandler = onWindowScroll;
     } else {
       // Fixed-height mode: body is the scroll container.
-      this.bodyEl.addEventListener('scroll', () => this._onNativeScroll(), { passive: true });
-      this.bodyEl.addEventListener('wheel', (e) => this._onMouseWheel(e), { passive: false });
-      this.bodyEl.addEventListener('touchstart', (e) => this._onTouchStart(e), { passive: true });
-      this.bodyEl.addEventListener('touchmove', (e) => this._onTouchMove(e), { passive: false });
-      this.bodyEl.addEventListener('touchend', () => this._onTouchEnd(), { passive: true });
+      this.bodyEl.addEventListener('scroll', () => this._onNativeScroll(), { passive: true, signal });
+      this.bodyEl.addEventListener('wheel', (e) => this._onMouseWheel(e), { passive: false, signal });
+      this.bodyEl.addEventListener('touchstart', (e) => this._onTouchStart(e), { passive: true, signal });
+      this.bodyEl.addEventListener('touchmove', (e) => this._onTouchMove(e), { passive: false, signal });
+      this.bodyEl.addEventListener('touchend', () => this._onTouchEnd(), { passive: true, signal });
     }
   },
 

@@ -1465,6 +1465,797 @@ body.rt-column-dragging {
 }
 
 /* ============================================================
+   List display mode (.rt-list)
+   A touch-first list of cards for narrow containers. Rows are in normal flow between two
+   spacers; only the ones near the viewport are in the DOM.
+   ============================================================ */
+
+.rt-wrap.rt-list {
+  font-size: 15px;
+  /* the grid keeps the position itself when a measured card changes height */
+  overflow-anchor: none;
+}
+
+.rt-wrap.rt-list .rt-header,
+.rt-wrap.rt-list .rt-row-group-bar,
+.rt-wrap.rt-list .rt-fake-scroll,
+.rt-wrap.rt-list [hidden] {
+  display: none;
+}
+
+.rt-wrap.rt-list .rt-body {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-anchor: none;
+  overscroll-behavior-y: auto;
+}
+
+.rt-wrap.rt-list .rt-body.rt-body-empty {
+  min-height: 96px;
+}
+
+.rt-wrap.rt-list.rt-page-scroll .rt-body {
+  overflow: visible;
+}
+
+.rt-wrap.rt-list :is(button, select, input, summary, a, .rt-list-item):focus-visible {
+  outline: 2px solid var(--rt-color-border-focus);
+  outline-offset: -2px;
+}
+
+.rt-list-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+/* The spinner stays in view when the list is taller than the screen */
+.rt-wrap.rt-list .rt-loading {
+  align-items: flex-start;
+}
+
+.rt-wrap.rt-list .rt-loading svg {
+  position: sticky;
+  top: 40vh;
+  margin: 32px 0;
+}
+
+/* ---- Bar ---- */
+
+.rt-list-bar {
+  position: sticky;
+  top: var(--rt-list-sticky-top, 0px);
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--rt-color-border);
+  background: var(--rt-color-bg-alt);
+}
+
+.rt-wrap.rt-list .rt-search-bar {
+  position: relative;
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.rt-wrap.rt-list .rt-search-bar-icon {
+  position: absolute;
+  left: 12px;
+  pointer-events: none;
+}
+
+.rt-wrap.rt-list .rt-search-bar-input {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px 0 36px;
+  font-size: 16px; /* below 16 px iOS zooms the page on focus */
+}
+
+.rt-list-bar-buttons {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rt-list-bar-btn {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--rt-color-border);
+  border-radius: var(--rt-border-radius);
+  background: var(--rt-color-bg);
+  color: var(--rt-color-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.rt-list-bar-btn svg {
+  width: 18px;
+  height: 18px;
+  color: var(--rt-color-text-secondary);
+}
+
+.rt-list-bar-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rt-list-bar-count,
+.rt-list-group-count {
+  flex-shrink: 0;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--rt-color-primary) 16%, transparent);
+  color: var(--rt-color-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+}
+
+/* ---- Select all, active filters ---- */
+
+.rt-list-subbar {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--rt-color-border);
+}
+
+.rt-list-select-all {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--rt-color-text-secondary);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.rt-list-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.rt-list-select-all + .rt-list-chips {
+  padding-top: 0;
+}
+
+.rt-list-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 1px solid var(--rt-color-border);
+  border-radius: 22px;
+  background: var(--rt-color-bg-selected);
+  color: var(--rt-color-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.rt-list-chip-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Cards ---- */
+
+.rt-list-item {
+  display: flex;
+  align-items: flex-start;
+  padding: 12px;
+  border-bottom: 1px solid var(--rt-color-border);
+  background: var(--rt-color-bg);
+}
+
+.rt-list-item-clickable {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rt-list-item-clickable:active {
+  background: var(--rt-color-bg-hover);
+}
+
+.rt-list-item.rt-row-selected {
+  background: var(--rt-color-bg-selected);
+}
+
+.rt-list-check {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -12px 0 -12px -12px;
+  cursor: pointer;
+}
+
+.rt-list-check input,
+.rt-list-select-all input,
+.rt-sheet-option input {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--rt-color-primary);
+}
+
+.rt-list-content {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.rt-list-content > * + * {
+  margin-top: 4px;
+}
+
+.rt-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.rt-list-title,
+.rt-list-subtitle,
+.rt-list-badge,
+.rt-list-meta-value {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto; /* wide custom content scrolls on its own, never the page */
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+
+.rt-list-content .rt-cell-overflow {
+  overflow: visible;
+}
+
+.rt-list-title {
+  flex: 1 1 60%;
+  font-weight: 600;
+}
+
+.rt-list-subtitle {
+  color: var(--rt-color-text-secondary);
+  font-size: 14px;
+}
+
+.rt-list-badge {
+  font-size: 13px;
+}
+
+.rt-list-badge-plain:not(:empty) {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--rt-color-bg-group);
+}
+
+.rt-list-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.rt-list-meta-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  color: var(--rt-color-text-secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.rt-list-meta-value {
+  flex: 1 1 0;
+}
+
+.rt-list-more {
+  min-height: 44px;
+  margin-bottom: -12px;
+  padding: 0 12px 0 0;
+  border: 0;
+  background: none;
+  color: var(--rt-color-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.rt-list-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  max-width: 45%;
+  margin-inline-start: 8px;
+}
+
+.rt-list-action {
+  min-width: 0;
+}
+
+/* ---- Groups ---- */
+
+.rt-list-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  border-bottom: 1px solid var(--rt-color-border);
+  background: var(--rt-color-bg-group);
+  color: var(--rt-color-text-group);
+}
+
+.rt-list-group .rt-list-check {
+  margin: 0;
+}
+
+.rt-list-group-toggle {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 12px 8px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.rt-list-group-icon {
+  display: flex;
+  transition: transform var(--rt-transition);
+}
+
+.rt-list-group-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+[aria-expanded="true"] > .rt-list-group-icon {
+  transform: rotate(90deg);
+}
+
+.rt-list-group-label {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rt-list-group-ags {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 0 12px 8px 36px;
+  font-size: 14px;
+}
+
+.rt-list-group-ag {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Pager and error ---- */
+
+.rt-wrap.rt-list .rt-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 12px;
+}
+
+.rt-list-pager-nav {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rt-list-page {
+  font-size: 14px;
+  text-align: center;
+}
+
+.rt-wrap.rt-list .rt-pagination-btn {
+  width: 44px;
+  height: 44px;
+}
+
+.rt-wrap.rt-list .rt-pagination-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+.rt-wrap.rt-list .rt-pagination-size-wrap {
+  gap: 8px;
+  font-size: 14px;
+}
+
+.rt-wrap.rt-list .rt-pagination-size-select {
+  min-width: 64px;
+  height: 44px;
+  padding: 0 8px;
+  border-radius: var(--rt-border-radius);
+  font-size: 16px;
+}
+
+.rt-wrap.rt-list .rt-error-retry {
+  min-height: 44px;
+}
+
+/* ============================================================
+   Panels (bottom sheets of the list display mode)
+   ============================================================ */
+
+.rt-sheet {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--rt-color-text);
+}
+
+.rt-sheet::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.rt-sheet-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  max-height: 88%;
+  margin: 0 auto;
+  border-radius: 12px 12px 0 0;
+  overflow: hidden;
+  background: var(--rt-color-bg);
+  font-size: 16px;
+  animation: rt-sheet-in 0.2s ease-out;
+}
+
+/* On the panel, not on the dialog: a transform there would move the calendar opened inside it */
+@keyframes rt-sheet-in {
+  from { transform: translateY(100%); }
+}
+
+.rt-sheet-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 4px 16px;
+  border-bottom: 1px solid var(--rt-color-border);
+}
+
+.rt-sheet-title {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.rt-sheet-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rt-border-radius);
+  background: none;
+  color: var(--rt-color-text-secondary);
+  cursor: pointer;
+}
+
+.rt-sheet-close svg {
+  width: 22px;
+  height: 22px;
+}
+
+.rt-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 12px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rt-sheet-footer {
+  display: flex;
+  flex-shrink: 0;
+  gap: 12px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--rt-color-border);
+}
+
+.rt-sheet-apply,
+.rt-sheet-reset {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--rt-color-border);
+  border-radius: var(--rt-border-radius);
+  background: var(--rt-color-bg);
+  color: var(--rt-color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rt-sheet-apply {
+  border-color: var(--rt-color-primary);
+  background: var(--rt-color-primary);
+  color: var(--rt-color-bg);
+}
+
+.rt-sheet-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.rt-sheet-field + .rt-sheet-field {
+  margin-top: 16px;
+}
+
+.rt-sheet-field-label {
+  flex: 1 1 100%;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rt-sheet select,
+.rt-sheet input[type="text"],
+.rt-sheet .rt-datepicker-wrap {
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  border: 1px solid var(--rt-color-border);
+  border-radius: var(--rt-border-radius);
+  background: var(--rt-color-bg);
+  color: var(--rt-color-text);
+  font-family: inherit;
+  font-size: 16px;
+}
+
+.rt-sheet select {
+  padding: 0 8px;
+}
+
+.rt-sheet input[type="text"] {
+  padding: 0 12px;
+}
+
+.rt-sheet-operator {
+  flex: 1 1 120px;
+}
+
+.rt-sheet-value {
+  flex: 2 1 150px;
+}
+
+.rt-sheet .rt-datepicker-wrap:focus-within {
+  outline: 2px solid var(--rt-color-border-focus);
+  outline-offset: -2px;
+}
+
+.rt-sheet .rt-datepicker-input {
+  height: 100%;
+  min-height: 44px;
+  margin: -1px 0;
+  padding: 0 44px 0 12px;
+  font-size: 16px;
+}
+
+.rt-sheet .rt-datepicker-input:focus-visible {
+  outline: none;
+}
+
+.rt-sheet .rt-datepicker-clear {
+  width: 44px;
+  height: 44px;
+  font-size: 20px;
+}
+
+.rt-sheet-options {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.rt-sheet-field .rt-sheet-options {
+  max-height: 264px;
+  overflow-y: auto;
+  border: 1px solid var(--rt-color-border);
+  border-radius: var(--rt-border-radius);
+  padding: 0 12px;
+}
+
+.rt-sheet-directions {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rt-color-border);
+}
+
+.rt-sheet-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.rt-sheet-option > span {
+  min-width: 0;
+}
+
+.rt-sheet-option:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ============================================================
+   Touch sizes: always in list mode; in the table with a coarse pointer, only for grids that
+   set `responsive` (.rt-responsive)
+   ============================================================ */
+
+.rt-sheet .rt-datepicker-popup {
+  width: 316px;
+  max-width: calc(100% - 4px);
+  padding: 3px;
+}
+
+.rt-sheet .rt-dp-day {
+  width: 100%;
+  height: 44px;
+  font-size: 15px;
+}
+
+.rt-sheet :is(.rt-dp-nav-btn, .rt-dp-caption, .rt-dp-today-btn, .rt-dp-confirm-btn) {
+  min-width: 44px;
+  height: 44px;
+  font-size: 15px;
+}
+
+.rt-sheet .rt-dp-time-spinner {
+  grid-template-columns: 40px 44px;
+  grid-template-rows: 44px 44px;
+}
+
+.rt-sheet :is(.rt-dp-time-up, .rt-dp-time-down) {
+  font-size: 12px;
+}
+
+@media (pointer: coarse) {
+  .rt-responsive .rt-header-cell-menu-btn {
+    min-width: 32px;
+    height: 100%;
+    justify-content: center;
+    opacity: 1;
+  }
+
+  .rt-responsive .rt-header-cell-resize-handle {
+    width: 16px;
+  }
+
+  .rt-responsive .rt-filter-field-sign {
+    min-width: 32px;
+    justify-content: center;
+  }
+
+  .rt-responsive .rt-filter-field-input,
+  .rt-responsive .rt-filter-field-select,
+  .rt-responsive .rt-datepicker-input,
+  .rt-responsive .rt-search-bar-input {
+    font-size: 16px;
+  }
+
+  .rt-responsive .rt-search-bar-input {
+    min-height: 44px;
+  }
+
+  .rt-responsive .rt-cell-checkbox input,
+  .rt-responsive .rt-header-cell-checkbox input {
+    width: 20px;
+    height: 20px;
+  }
+
+  .rt-responsive .rt-pagination-btn {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .rt-responsive.rt-header-cell-menu .rt-header-cell-menu-item,
+  .rt-responsive.rt-filter-sign-list .rt-filter-sign-item {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .rt-responsive.rt-datepicker-popup {
+    width: 316px;
+    max-width: calc(100vw - 4px);
+    padding: 3px;
+  }
+
+  .rt-responsive.rt-datepicker-popup .rt-dp-day {
+    width: 100%;
+    height: 44px;
+  }
+
+  .rt-responsive.rt-datepicker-popup :is(.rt-dp-nav-btn, .rt-dp-caption, .rt-dp-today-btn, .rt-dp-confirm-btn) {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rt-sheet-panel {
+    animation: none;
+  }
+
+  .rt-list-group-icon {
+    transition: none;
+  }
+}
+
+/* ============================================================
    THEME: MATERIAL DESIGN
    ============================================================ */
 

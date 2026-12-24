@@ -40,6 +40,12 @@ export type DarkMode = boolean | 'attribute';
 /** Sort direction. */
 export type SortDir = 'ASC' | 'DESC';
 
+/** How the grid is displayed: a table, or a touch-first list of cards. */
+export type DisplayMode = 'grid' | 'list';
+
+/** Display mode setting: `'auto'` chooses by the width of the container. */
+export type DisplayModeSetting = 'auto' | DisplayMode;
+
 /** Filter operator. 15 supported operators. */
 export type FilterSign =
   | '='      // contains (default)
@@ -275,6 +281,10 @@ export interface ColumnDef<T extends RowData = RowData> {
    */
   filterLookup?: LookupConfig;
 
+  // ---- List display mode ----
+  /** Place of this column in the cards of the `list` display mode. */
+  responsive?: ColumnResponsive;
+
   // ---- Row grouping ----
   /** Mark this column as a row group column. */
   rowGroup?: boolean;
@@ -487,7 +497,54 @@ export interface ThemeVars {
   '--rt-cell-selected-bg'?: string;
   '--rt-cell-selected-border'?: string;
   '--rt-loading-overlay-bg'?: string;
+  /** List mode: space kept free above the sticky bar, e.g. for a fixed page header. Default: 0px. */
+  '--rt-list-sticky-top'?: string;
   [key: string]: string | undefined;
+}
+
+// ---------------------------------------------------------------------------
+// List display mode
+// ---------------------------------------------------------------------------
+
+/** Place of a column in the cards of the `list` display mode. */
+export interface ColumnResponsive {
+  /**
+   * - `title`: main text. Default: the first visible column without a role.
+   * - `subtitle`: secondary text below the title.
+   * - `badge`: short status next to the title.
+   * - `meta`: labelled value (default for the other columns). The first three are always visible,
+   *   the rest is behind "Show more".
+   * - `actions`: buttons / menu at the end of the card.
+   * - `hidden`: not in the card, still available in filters, sort and groups.
+   */
+  role?: 'title' | 'subtitle' | 'badge' | 'meta' | 'actions' | 'hidden';
+  /** Show the column name before a `meta` value. Default: true. */
+  label?: boolean;
+  /** Order of the `meta` values: lower first. Columns without a priority follow, in column order. */
+  priority?: number;
+}
+
+/** Settings of the `list` display mode. */
+export interface ResponsiveConfig<T extends RowData = RowData> {
+  /**
+   * Container width (px) below which `'auto'` shows the list. Default: 640.
+   * The table comes back at `breakpoint + 24`, so a scrollbar appearing cannot flip the mode.
+   */
+  breakpoint?: number;
+  /** `'auto'` (default) follows the container width; `'grid'` / `'list'` force a mode. */
+  mode?: DisplayModeSetting;
+  /**
+   * Custom content of a card. Replaces everything but the selection checkbox.
+   *
+   * ⚠ Security: a returned string is inserted as HTML **unescaped**, like `column.render`.
+   * Wrap every data value with `escapeHtml()`, or return an element.
+   */
+  renderItem?: (item: GridItem & Partial<T>, grid: RaccoonGrid<T>) => string | HTMLElement;
+  /**
+   * Tap / click / Enter on a card, never fired by links, buttons and fields inside it.
+   * Default: `onRowClick`; when both are set, only this one is called in list mode.
+   */
+  onItemClick?: (params: RowClickParams<T>) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -551,6 +608,12 @@ export interface GridConfig<T extends RowData = RowData> {
    * See `ThemeVars` for the full list of known token names.
    */
   themeVars?: ThemeVars;
+
+  /**
+   * Show a touch-first list of cards instead of the table when the container is narrow.
+   * Not set: always a table. `{}` enables it with the defaults.
+   */
+  responsive?: ResponsiveConfig<T>;
 
   // ---- Header ----
   /** Multi-level column group spans shown above the header row. */
@@ -690,6 +753,8 @@ export interface RaccoonEventMap {
   'raccoon:columnPin':        { grid: object; columnId: string; pin: 'left' | 'right' | undefined };
   /** Row grouping configuration has changed. */
   'raccoon:rowGroupChange':   { grid: object; rowGroups: string[] };
+  /** The display mode has changed (not fired for the initial one). */
+  'raccoon:displayModeChange': { grid: object; mode: DisplayMode };
 }
 
 // ---------------------------------------------------------------------------
@@ -745,6 +810,10 @@ export interface RaccoonGridPublicAPI<T extends RowData = RowData> {
   pinColumn(colId: string, pin: 'left' | 'right' | false): void;
   getLayout(): GridLayout;
   setLayout(layout: GridLayout): void;
+
+  // Display mode
+  getDisplayMode(): DisplayMode;
+  setDisplayMode(mode: DisplayModeSetting): void;
 }
 
 // Forward class declaration (used in GridConfig callbacks before RaccoonGrid.ts is parsed).
@@ -782,4 +851,6 @@ export declare class RaccoonGrid<T extends RowData = RowData> implements Raccoon
   pinColumn(colId: string, pin: 'left' | 'right' | false): void;
   getLayout(): GridLayout;
   setLayout(layout: GridLayout): void;
+  getDisplayMode(): DisplayMode;
+  setDisplayMode(mode: DisplayModeSetting): void;
 }

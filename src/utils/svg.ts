@@ -14,6 +14,10 @@ export const svg = {
     <path d="M7 10l5 5 5-5z"/>
   </svg>`,
 
+  sort: `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+    <path d="M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z"/>
+  </svg>`,
+
   filter: `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor">
     <path d="M4.25 5.61C6.27 8.2 10 13 10 13v6c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-6s3.72-4.8 5.74-7.39A.998.998 0 0 0 18.95 4H5.04a1 1 0 0 0-.79 1.61z"/>
   </svg>`,

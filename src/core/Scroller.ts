@@ -62,6 +62,9 @@ export class Scroller {
   startCol = 0;
   endCol = 0;
 
+  /** Grid container, watched too when its width chooses the display mode. */
+  private _container: HTMLElement | null = null;
+  private _containerWidth = -1;
   private _resizeObserver: ResizeObserver | null = null;
   private _onResize?: () => void;
   private _animFrameId: number | null = null;
@@ -90,6 +93,11 @@ export class Scroller {
     this._resizeObserver = new ResizeObserver(entries => {
       for (const entry of entries) {
         const { width, height } = entry.contentRect;
+        if (entry.target === this._container) {
+          if (width !== this._containerWidth) this._onResize?.();
+          this._containerWidth = width;
+          continue;
+        }
         const oldH = this.viewHeight;
         const oldW = this.viewWidth;
         // In page-scroll mode the viewport is the window, not the body element.
@@ -99,11 +107,21 @@ export class Scroller {
       }
     });
     this._resizeObserver.observe(bodyEl);
+    if (this._container) this._resizeObserver.observe(this._container);
+  }
+
+  /** Also call `onResize` when the width of the grid's container changes. */
+  observeContainer(container: HTMLElement): void {
+    if (container === this._container) return;
+    if (this._container) this._resizeObserver?.unobserve(this._container);
+    this._container = container;
+    this._resizeObserver?.observe(container);
   }
 
   detach(): void {
     this._resizeObserver?.disconnect();
     this._resizeObserver = null;
+    this._container = null;
     if (this._animFrameId !== null) cancelAnimationFrame(this._animFrameId);
     this._animFrameId = null;
   }

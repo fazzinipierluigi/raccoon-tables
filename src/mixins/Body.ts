@@ -255,8 +255,6 @@ export const BodyMixin = {
   createCell(this: Grid, item: GridItem, col: ColumnDef, rowIndex: number): HTMLElement {
     const cellEl = div(cls.cell);
     cellEl.setAttribute('role', 'gridcell');
-    cellEl.dataset['index'] = col.index ?? '';
-    cellEl.dataset['colId'] = col.id;
 
     const colWidth = col.width ?? this.config.defaultColumnWidth ?? 100;
     cellEl.style.width = `${colWidth}px`;
@@ -280,6 +278,26 @@ export const BodyMixin = {
     if (col.cellOverflow) {
       cellEl.classList.add(cls.cellOverflow);
     }
+
+    this.fillCell(cellEl, item, col, rowIndex);
+
+    // Selection
+    if (this.selectionMap?.has(`${rowIndex}_${col.id}`)) {
+      cellEl.classList.add(cls.cellSelected);
+    }
+
+    // Events
+    cellEl.addEventListener('mousedown', (e) => {
+      this.onCellMouseDown(e, item, col, rowIndex, cellEl);
+    });
+
+    return cellEl;
+  },
+
+  /** Content, classes and styles of a column's value: the same in a grid cell and in a list card. */
+  fillCell(this: Grid, cellEl: HTMLElement, item: GridItem, col: ColumnDef, rowIndex: number): void {
+    cellEl.dataset['index'] = col.index ?? '';
+    cellEl.dataset['colId'] = col.id;
 
     const rawValue = col.getter
       ? col.getter({ item, column: col })
@@ -322,18 +340,6 @@ export const BodyMixin = {
       const style = col.cellStyle(params);
       if (style) Object.assign(cellEl.style, style);
     }
-
-    // Selection
-    if (this.selectionMap?.has(`${rowIndex}_${col.id}`)) {
-      cellEl.classList.add(cls.cellSelected);
-    }
-
-    // Events
-    cellEl.addEventListener('mousedown', (e) => {
-      this.onCellMouseDown(e, item, col, rowIndex, cellEl);
-    });
-
-    return cellEl;
   },
 
   /**
@@ -433,6 +439,7 @@ export const BodyMixin = {
 
   onGroupRowCheckboxChange(this: Grid, item: GridItem, checked: boolean): void {
     this.store.selectGroupRowItems(item, checked);
+    this._updateSelectAllCheckbox();
     this.renderVisibleRows();
   },
 

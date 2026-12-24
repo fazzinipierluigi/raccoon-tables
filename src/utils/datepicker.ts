@@ -445,7 +445,7 @@ function parseIsoPart(value: string): Date {
   return new Date(y, m - 1, d);
 }
 
-function formatDisplay(value: string, isDatetime: boolean, locale?: string): string {
+export function formatDisplay(value: string, isDatetime: boolean, locale?: string): string {
   const datePart = value.split(' ')[0];
   const [y, m, d] = datePart.split('-').map(Number);
   const dateObj = new Date(y, m - 1, d);
