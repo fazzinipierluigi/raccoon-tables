@@ -20,7 +20,7 @@ import type { ListGrid } from './ListView.js';
 type Grid = ListGrid;
 type FilterValue = FilterChange['filter'];
 
-/** Options of a lookup column, loaded once per list session. */
+/** Options of a lookup column, kept until refresh() so that mode changes do not load them again. */
 export interface LookupEntry {
   options: LookupOption[] | null;
   failed: boolean;
@@ -186,17 +186,16 @@ export const ListToolbarMixin = {
 
   /** Lookup options, fetched once; the chips are redrawn when the names arrive. */
   _listLookup(this: Grid, lookup: LookupConfig, retry = false): LookupEntry {
-    const state = this._list!;
-    const known = state.lookups.get(lookup);
+    const known = this._lookups.get(lookup);
     if (known && !(known.failed && retry)) return known;
 
     const entry: LookupEntry = { options: lookup.options ?? null, failed: false, ready: loadLookupOptions(lookup) };
-    state.lookups.set(lookup, entry);
+    this._lookups.set(lookup, entry);
     entry.ready.then(
       options => {
         if (entry.options) return;
         entry.options = options;
-        if (this._list === state) this._updateListSubbar();
+        if (this._list && this._lookups.get(lookup) === entry) this._updateListSubbar();
       },
       () => { entry.failed = true; },
     );

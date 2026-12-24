@@ -18,6 +18,7 @@ import { svg, FILTER_SIGN_ICONS } from '../utils/svg.js';
 import { debounce } from '../utils/debounce.js';
 import { createDatePicker } from '../utils/datepicker.js';
 import { openPopup } from '../utils/popup.js';
+import type { ListGrid } from './ListView.js';
 
 type Grid = RaccoonGrid<Record<string, unknown>>;
 
@@ -237,6 +238,11 @@ export const FilterMixin = {
     return wrapper;
   },
 
+  /** Responsive grids share the options with the list; the others load them with every filter row. */
+  _loadTableLookup(this: Grid, lookup: LookupConfig): Promise<LookupOption[]> {
+    return this.config.responsive ? (this as unknown as ListGrid)._listLookup(lookup, true).ready : loadLookupOptions(lookup);
+  },
+
   _createBooleanFilterSelect(this: Grid, col: ColumnDef): HTMLElement {
     const wrapper = div(cls.filterFieldWrap);
     const sel = document.createElement('select');
@@ -314,7 +320,7 @@ export const FilterMixin = {
       sel.appendChild(loading);
       sel.disabled = true;
 
-      loadLookupOptions(lookup)
+      this._loadTableLookup(lookup)
         .then(options => {
           addOptions(options);
           sel.disabled = false;
@@ -381,7 +387,7 @@ export const FilterMixin = {
     MULTI_LOOKUP_SYNC.set(wrapper, sync);
 
     if (!options && lookup.url) {
-      loadLookupOptions(lookup)
+      this._loadTableLookup(lookup)
         .then(o => { options = o; sync(); })
         .catch(() => { loadError = true; });
     }

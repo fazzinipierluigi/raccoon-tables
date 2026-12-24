@@ -158,7 +158,7 @@ grid.render('#my-grid');
 
 With `responsive` set, the grid shows a list of cards when its **container** (not the window) is narrower
 than `breakpoint`, and goes back to the table when there is room. Filters, search, sort, groups, page and
-selection are kept, and changing mode sends no data request. Without `responsive` nothing changes.
+selection are kept, and changing mode sends no request. Without `responsive` nothing changes.
 The server protocol is the same in both modes.
 
 ```typescript

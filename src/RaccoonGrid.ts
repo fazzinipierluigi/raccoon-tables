@@ -38,6 +38,8 @@ import type {
   ColumnDef,
   SortDir,
   FilterSign,
+  LookupConfig,
+  LookupOption,
   ServerResponse,
   GridLayout,
   GridColumnLayout,
@@ -69,6 +71,7 @@ import { RowGroupMixin } from './mixins/RowGroup.js';
 import { RowGroupBarMixin } from './mixins/RowGroupBar.js';
 import { ColumnDragMixin } from './mixins/ColumnDrag.js';
 import { ListViewMixin, type ListState } from './mixins/ListView.js';
+import type { LookupEntry } from './mixins/ListToolbar.js';
 import { ListToolbarMixin } from './mixins/ListToolbar.js';
 
 // Re-export so mixin files can refer to RaccoonGrid type without circular import
@@ -137,6 +140,8 @@ export class RaccoonGrid<T extends RowData = RowData> {
   _displaySetting: DisplayModeSetting | undefined;
   /** State of the list display mode; null while the grid is a table. */
   _list: ListState | null = null;
+  /** Lookup options already loaded (list mode, and the table when `responsive` is set). */
+  _lookups = new Map<LookupConfig, LookupEntry>();
   /** Close the open list panel. */
   _closeSheet: (() => void) | undefined;
 
@@ -445,6 +450,8 @@ export class RaccoonGrid<T extends RowData = RowData> {
   }
 
   refresh(): void {
+    this._lookups.clear();
+    if (this._list) this.renderHeader(); // filter chips show names from the lookups
     if (this.config.serverAdapter) {
       this._doServerRequest();
     } else {
@@ -593,11 +600,22 @@ export class RaccoonGrid<T extends RowData = RowData> {
     this._resizeFrame = requestAnimationFrame(() => {
       this._resizeFrame = 0;
       if (!this.bodyEl) return; // destroyed
-      this._syncDisplayMode();
-      if (this._pageScrollMode) this.scroller.viewHeight = window.innerHeight;
-      if (this.applyFlexColumns()) this._applyColumnWidthsLive();
-      this.renderVisibleRows();
+      this._keepPageBelow(() => {
+        this._syncDisplayMode();
+        if (this._pageScrollMode) this.scroller.viewHeight = window.innerHeight;
+        if (this.applyFlexColumns()) this._applyColumnWidthsLive();
+        this.renderVisibleRows();
+      });
     });
+  }
+
+  /** Page scroll: when the whole grid is above the viewport, a new height must not move what is being read. */
+  _keepPageBelow(update: () => void): void {
+    const before = this._pageScrollMode ? this.el!.getBoundingClientRect().bottom : 0;
+    update();
+    if (before >= 0 || !this.el) return;
+    const shift = this.el.getBoundingClientRect().bottom - before;
+    if (Math.abs(shift) > 0.5) window.scrollBy({ top: shift, behavior: 'instant' });
   }
 
   setLayout(layout: GridLayout): void {
@@ -1125,6 +1143,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
   _emitFilter(): void { throw new Error('mixin not applied'); }
   _applyFilterChanges(_changes: FilterChange[]): void { throw new Error('mixin not applied'); }
   _removeFilters(_match: (filter: Filter) => boolean): void { throw new Error('mixin not applied'); }
+  _loadTableLookup(_lookup: LookupConfig): Promise<LookupOption[]> { throw new Error('mixin not applied'); }
   clearFilter(_column?: ColumnDef, _sign?: FilterSign): void { throw new Error('mixin not applied'); }
   showFilterSignList(_col: ColumnDef, _btn: HTMLElement, _cb: (sign: FilterSign) => void): void { throw new Error('mixin not applied'); }
   _createBooleanFilterSelect(_col: ColumnDef): HTMLElement { throw new Error('mixin not applied'); }

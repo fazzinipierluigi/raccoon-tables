@@ -1935,8 +1935,8 @@ const grid = new RaccoonGrid({ localeOverride: ptLocale, columns: [...] });
 
 Opt-in with `config.responsive`. In a narrow container the grid is drawn as a touch-first list of cards.
 It is another view of the same instance: data, filters, search, sort, groups, page and selection stay, and
-changing mode sends **no data request** (lookup options with a `url` may be read again). The server protocol
-does not change.
+changing mode sends **no request**: options of lookups with a `url` are kept too, and read again after
+`grid.refresh()`. The server protocol does not change.
 
 ```typescript
 import { RaccoonGrid, escapeHtml } from 'raccoon-tables';

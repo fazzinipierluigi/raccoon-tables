@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Responsive list mode, opt-in with `config.responsive`: in a narrow container the table becomes a
   touch-first list of cards with search, filter chips, filter / sort / group panels and a compact pager.
-  Data, filters, sort, groups, page and selection are kept and changing mode sends no data request. The server
+  Data, filters, sort, groups, page and selection are kept and changing mode sends no request. The server
   protocol does not change; without `responsive` the grid is always a table.
 - Column option `responsive: { role, label, priority }`; `responsive.renderItem` and `responsive.onItemClick`.
 - `getDisplayMode()`, `setDisplayMode()` and the event `raccoon:displayModeChange`.

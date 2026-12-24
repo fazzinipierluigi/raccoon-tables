@@ -42,6 +42,7 @@ export interface ListGrid extends RaccoonGrid<Record<string, unknown>> {
   _moveListTo(anchor: Anchor): void;
   _listItemAt(index: number): GridItem | undefined;
   _listQuery(): string;
+  _browserKeepsPage(): boolean;
   _renderListWindow(force: boolean): void;
   _syncListRows(start: number, end: number): void;
   _measureListRows(): void;
@@ -120,7 +121,6 @@ export interface ListState {
   // toolbar (see ListToolbar)
   bar: HTMLElement | null;
   buttons: HTMLElement | null;
-  lookups: Map<LookupConfig, LookupEntry>;
   subbar: HTMLElement;
   pager: { prev: HTMLButtonElement; next: HTMLButtonElement; label: HTMLElement; size: HTMLSelectElement | null } | null;
 }
@@ -160,7 +160,7 @@ export const ListViewMixin = {
 
   setDisplayMode(this: Grid, mode: DisplayModeSetting): void {
     this._displaySetting = mode;
-    this._syncDisplayMode();
+    if (this.el) this._keepPageBelow(() => this._syncDisplayMode());
   },
 
   /** Called by render() before anything is drawn: pick the first mode without an event. */
@@ -244,7 +244,7 @@ export const ListViewMixin = {
           if (this._list === state) this._renderListWindow(true);
         });
       }),
-      frame: 0, bar: null, buttons: null, lookups: new Map(), subbar: div(cls.listSubbar), pager: null,
+      frame: 0, bar: null, buttons: null, subbar: div(cls.listSubbar), pager: null,
     };
     this._list = state;
 
@@ -362,7 +362,8 @@ export const ListViewMixin = {
     if (top <= 0 || !metrics.count) return null;
     const index = metrics.indexAt(top + ROUNDING);
     const fraction = (top - metrics.top(index)) / (metrics.height(index) || 1);
-    return { index, fraction: Math.max(0, Math.min(1, fraction)) };
+    // more than 1 when reading below the list: the distance is kept, not cut to the last card
+    return { index, fraction: Math.max(0, fraction) };
   },
 
   /** Scroll to a row and draw there. The second pass uses the measured height of that row. */
@@ -453,6 +454,16 @@ export const ListViewMixin = {
     return JSON.stringify([this._currentPage, this._pageSize, this._globalSearch, sort, filters, rowGroups]);
   },
 
+  /**
+   * Reading below the grid: browsers with scroll anchoring already keep that text still,
+   * a second correction would move it.
+   */
+  _browserKeepsPage(this: Grid): boolean {
+    if (!this._pageScrollMode || this.el!.getBoundingClientRect().bottom > 0) return false;
+    return CSS.supports('overflow-anchor', 'auto')
+      && [document.documentElement, document.body].every(e => getComputedStyle(e).getPropertyValue('overflow-anchor') !== 'none');
+  },
+
   /** Draw the cards around the viewport. Without `force`, only when the drawn ones run short. */
   _renderListWindow(this: Grid, force: boolean): void {
     const state = this._list;
@@ -480,7 +491,7 @@ export const ListViewMixin = {
       state.bottomSpacer.style.height = `${metrics.total - metrics.top(state.end + 1)}px`;
 
       const shift = metrics.top(first) + offset - top;
-      if (top > 0 && Math.abs(shift) > 0.5) {
+      if (top > 0 && Math.abs(shift) > 0.5 && !this._browserKeepsPage()) {
         if (this._pageScrollMode) window.scrollBy({ top: shift, behavior: 'instant' });
         else this.bodyEl.scrollTop = top + shift;
       }

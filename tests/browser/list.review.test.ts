@@ -168,6 +168,49 @@ describe('list: robustness', () => {
   });
 });
 
+describe('list: mode changes leave the rest of the page alone', () => {
+  let cleanup: () => void;
+  afterEach(() => { cleanup?.(); window.scrollTo(0, 0); vi.unstubAllGlobals(); });
+
+  it.each([[900, 375, 'auto'], [375, 900, 'auto'], [900, 375, 'none'], [375, 900, 'none']])('text below the grid does not move: %i → %i px, browser anchoring %s', async (from, to, anchoring) => {
+    document.documentElement.style.setProperty('overflow-anchor', anchoring); // 'none': like Safari
+    const m = mountAt(from, { height: undefined, columns: COLS, data: rows(200) });
+    const below = document.createElement('div');
+    below.style.height = '4000px';
+    document.body.appendChild(below);
+    cleanup = () => { m.cleanup(); below.remove(); document.documentElement.style.removeProperty('overflow-anchor'); };
+    await frames(5);
+    window.scrollBy(0, below.getBoundingClientRect().top + 1500);
+    await frames(5);
+    const y = below.getBoundingClientRect().top;
+    expect(y).toBeLessThan(-1400);
+    await m.resize(to);
+    await wait(100);
+    expect(m.grid.getDisplayMode()).toBe(to < 640 ? 'list' : 'grid');
+    expect(Math.abs(below.getBoundingClientRect().top - y)).toBeLessThan(3);
+    m.grid.refresh(); // also a redraw while reading below
+    await wait(100);
+    expect(Math.abs(below.getBoundingClientRect().top - y)).toBeLessThan(3);
+  });
+
+  it.each([true, false])('lookup options are fetched once across mode changes (filterBar: %s)', async (filterBar) => {
+    let name = 'Seven';
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify([{ value: 7, name }])));
+    vi.stubGlobal('fetch', fetchMock);
+    const m = mountAt(375, { filterBar, data: rows(3), columns: [...COLS, { id: 'l', index: 'l', text: 'L', filterLookup: { url: '/l' } }] as ColumnDef[] });
+    cleanup = m.cleanup;
+    m.grid.filter(m.grid.columnsById['l'], '7', '==');
+    for (const w of [900, 375, 900, 375]) { await m.resize(w); await wait(20); }
+    expect(chipTexts(m.container)).toEqual(['L: Seven']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    name = 'New name';
+    m.grid.refresh(); // reads them again
+    await wait(40);
+    expect(chipTexts(m.container)).toEqual(['L: New name']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('grid: same fixes in the table', () => {
   let cleanup: () => void;
   afterEach(() => cleanup?.());
