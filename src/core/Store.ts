@@ -134,6 +134,9 @@ export class Store {
 
   sorters: Sorter[] = [];
   filters: Filter[] = [];
+  /** Global search text (client side), combined with `filters`. */
+  searchText = '';
+  searchColumns: ColumnDef[] = [];
   rowGroups: string[] = [];
   rowGroupExpanded: string[] | boolean | ((g: string) => boolean) = [];
   /** `rowGroupExpanded` as configured — server mode re-applies it to the groups of every new page. */
@@ -365,12 +368,12 @@ export class Store {
 
     if (this.data.length && this.rowGroups.length) {
       this.lightSetIds();
-      if (this.filters.length) this.reFilter();
       this.rowGroupData();
       this.setIndexAndItemsMaps();
+      if (this.isFiltered) this.applyFilters();
     } else {
       this.setIds();
-      if (this.filters.length) this.reFilter(false);
+      if (this.isFiltered) this.reFilter(false);
       if (this.sorters.length) this.reSort();
     }
   }
@@ -457,7 +460,7 @@ export class Store {
     this.sorters.push({ column, dir });
 
     if (this.rowGroups.length) {
-      this.sortedData = this.filters.length
+      this.sortedData = this.isFiltered
         ? this.sortGroupDataForFiltering(column, dir)
         : this.sortGroupData(column, dir);
     } else if (useDataIndex) {
@@ -510,7 +513,7 @@ export class Store {
 
     if (this.sorters.length) {
       if (this.rowGroups.length) {
-        this.sortedData = this.filters.length
+        this.sortedData = this.isFiltered
           ? this.sortGroupDataForFiltering(this.sorters[0].column, this.sorters[0].dir)
           : this.sortGroupData(this.sorters[0].column, this.sorters[0].dir);
         this.idRowIndexesMap = new Map();
@@ -524,7 +527,7 @@ export class Store {
       } else {
         this.reSort();
       }
-    } else if (this.filters.length) {
+    } else if (this.isFiltered) {
       if (this.rowGroups.length) {
         this.rowGroupDataForFiltering();
         this.sortGroupsForFiltering();
@@ -673,57 +676,72 @@ export class Store {
 
   filter(column: ColumnDef, value: unknown, sign: FilterSign = '=', oneFilterPerColumn = false): void {
     if (this.serverMode) return;
-
-    let data: GridItem[];
-    let totalReFilterRequired = false;
-
-    if (this.prevAction === 'sort' && this.sortedData) {
-      data = this.sortedData.slice();
-    } else if (this.prevAction === 'filter' && this.prevFilterColumn?.id !== column.id && this.filteredData) {
-      data = this.filteredData.slice();
-    } else if (this.prevAction === 'filter' && this.prevFilterColumn?.id === column.id) {
-      totalReFilterRequired = true;
-    } else {
-      data = this.data.slice();
-    }
-
-    this.removeFilter(column, sign);
-    if (oneFilterPerColumn) this.filters = this.filters.filter(f => f.column.id !== column.id);
-
-    if (value !== null || isValuelessSign(sign)) this.filters.push({ column, value, sign });
-
-    if (totalReFilterRequired) {
-      this.reFilter();
-      this.reSort();
-      this.prevAction = 'filter';
-      this.prevFilterColumn = column;
-      return;
-    }
-
-    this.filteredData = this.filterData(data!, column, value, sign);
-    this.displayedData = this.filteredData;
-    this.updateIndexMapAfterFilter();
-
-    this.prevAction = 'filter';
-    this.prevFilterColumn = column;
+    this.pushFilter(column, value, sign, oneFilterPerColumn);
+    this.applyFilters();
   }
 
   filterForRowGrouping(column: ColumnDef, value: unknown, sign: FilterSign = '=', oneFilterPerColumn = false): void {
-    if (this.serverMode) return;
+    this.filter(column, value, sign, oneFilterPerColumn);
+  }
 
-    const data = this.data.slice();
+  private pushFilter(column: ColumnDef, value: unknown, sign: FilterSign, oneFilterPerColumn: boolean): void {
     this.removeFilter(column, sign);
     if (oneFilterPerColumn) this.filters = this.filters.filter(f => f.column.id !== column.id);
     if (value !== null || isValuelessSign(sign)) this.filters.push({ column, value, sign });
+  }
 
-    this.filteredData = this.filters.reduce((acc, f) => this.filterData(acc, f.column, f.value, f.sign), data);
-    this.rowGroupDataForFiltering();
-    this.sortGroupsForFiltering();
-    this.generateDisplayedGroupedDataForFiltering();
-    this.updateIndexes();
+  /** True when filters or the global search restrict the rows (client side). */
+  get isFiltered(): boolean {
+    return this.filters.length > 0 || this.searchText !== '';
+  }
 
-    this.prevAction = 'filter';
-    this.prevFilterColumn = column;
+  /** Set (or clear) the global search text and recompute the rows. Matches any of `columns`. */
+  setSearch(text: string | undefined, columns: ColumnDef[]): void {
+    this.searchText = (text ?? '').toLocaleLowerCase();
+    this.searchColumns = columns;
+    this.applyFilters();
+  }
+
+  /**
+   * Recompute the displayed rows from `data`: filters and search, then sorters, then row groups.
+   * Always starts from all the rows, so the order of the user's actions never matters.
+   */
+  applyFilters(): void {
+    if (this.serverMode) return;
+
+    if (!this.rowGroups.length) {
+      this.reFilter(false);
+      if (this.sorters.length) this.reSort();
+    } else if (this.isFiltered) {
+      this.filteredData = this.runFilters(this.data.slice());
+      this.rowGroupDataForFiltering();
+      this.sortGroupsForFiltering();
+      this.generateDisplayedGroupedDataForFiltering();
+      this.updateIndexes();
+    } else {
+      this.filteredData = undefined;
+      // expand state may have changed while the filtered groups were shown
+      this.expandedGroupsWithDataChildren = {};
+      for (const g in this.groupDetails) {
+        const gd = this.groupDetails[g];
+        gd.expanded = !!this.expandedGroups[g];
+        if (gd.expanded && !gd.$hasChildrenGroups) this.expandedGroupsWithDataChildren[g] = true;
+      }
+      this.generateDisplayedGroupedData();
+      this.updateIndexes();
+    }
+    this.prevAction = this.isFiltered ? 'filter' : '';
+  }
+
+  private runFilters(data: GridItem[]): GridItem[] {
+    let out = this.filters.reduce((acc, f) => this.filterData(acc, f.column, f.value, f.sign), data);
+    if (this.searchText) {
+      out = out.filter(item => this.searchColumns.some(col => {
+        const v = col.getter ? col.getter({ item, column: col }) : item[col.index!];
+        return String(v ?? '').toLocaleLowerCase().includes(this.searchText);
+      }));
+    }
+    return out;
   }
 
   reFilter(useSortedData = true): void {
@@ -733,42 +751,22 @@ export class Store {
       ? this.sortedData.slice()
       : this.data.slice();
 
-    this.filteredData = this.filters.reduce((acc, f) => this.filterData(acc, f.column, f.value, f.sign), data);
+    this.filteredData = this.runFilters(data);
     this.displayedData = this.filteredData;
     this.updateIndexMapAfterFilter();
 
-    if (this.filters.length === 0) this.filteredData = undefined;
+    if (!this.isFiltered) this.filteredData = undefined;
     this.prevAction = 'filter';
   }
 
   clearFilter(column?: ColumnDef, sign?: FilterSign): void {
     if (this.serverMode) return;
-
     this.removeFilter(column, sign);
-    this.reFilter(false);
-    this.reSort();
-
-    if (!column || this.filters.length === 0) {
-      this.prevAction = "";
-      delete this.prevFilterColumn;
-    }
+    this.applyFilters();
   }
 
   clearFilterForGrouping(column?: ColumnDef, sign?: FilterSign): void {
-    if (this.serverMode) return;
-
-    const data = this.data.slice();
-    this.removeFilter(column, sign);
-
-    this.filteredData = this.filters.reduce((acc, f) => this.filterData(acc, f.column, f.value, f.sign), data);
-
-    this.rowGroupDataForFiltering();
-    this.sortGroupsForFiltering();
-    this.generateDisplayedGroupedDataForFiltering();
-    this.updateIndexes();
-
-    if (this.filters.length === 0) this.filteredData = undefined;
-    this.prevAction = 'filter';
+    this.clearFilter(column, sign);
   }
 
   removeFilter(column?: ColumnDef, sign?: FilterSign, removePrevFilterColumn = true): void {
@@ -1319,7 +1317,7 @@ export class Store {
       const gd = this.groupDetails[group];
       out.push(gd as unknown as GridItem);
       if (!gd.$hasChildrenGroups && this.expandedGroups[group]) {
-        for (const c of children) out.push(c);
+        for (const c of this.sorters.length ? this.sortPieceOfData(children) : children) out.push(c);
       }
     }
 
@@ -1348,7 +1346,7 @@ export class Store {
         if (gd) {
           out.push(gd as unknown as GridItem);
           if (!gd.$hasChildrenGroups && this.expandedGroups[group]) {
-            for (const c of children) out.push(c);
+            for (const c of this.sorters.length ? this.sortPieceOfData(children) : children) out.push(c);
           }
         }
       }
@@ -1545,6 +1543,7 @@ export class Store {
       gd.expanded = true;
       if (!gd.$hasChildrenGroups) this.expandedGroupsWithDataChildren[g] = true;
     }
+    if (this.isFiltered && !this.serverMode) { this.applyFilters(); return; }
     this.generateDisplayedGroupedData();
     this.setIndexAndItemsMaps();
   }
@@ -1586,6 +1585,7 @@ export class Store {
       this.expandedGroups[g] = false;
       this.groupDetails[g].expanded = false;
     }
+    if (this.isFiltered && !this.serverMode) { this.applyFilters(); return; }
     this.generateDisplayedGroupedData();
     this.setIndexAndItemsMaps();
   }
@@ -1649,14 +1649,14 @@ export class Store {
 
     if (rowGroups.length === 0) {
       this.clearGroups();
-      if (!this.sorters.length && !this.filters.length) {
+      if (!this.sorters.length && !this.isFiltered) {
         this.displayedData = undefined;
       } else {
-        if (this.filters.length) this.reFilter(false);
+        if (this.isFiltered) this.reFilter(false);
         if (this.sorters.length) this.reSort();
       }
     } else {
-      if (this.filters.length) {
+      if (this.isFiltered) {
         this.set$rowGroupValue();
         this.generateGroupDetails();
         this.sortGroups();
@@ -1672,7 +1672,7 @@ export class Store {
       }
     }
 
-    if (!this.filters.length || !rowGroups.length) this.setIndexAndItemsMaps();
+    if (!this.isFiltered || !rowGroups.length) this.setIndexAndItemsMaps();
   }
 
   clearGroup(group: string): void {

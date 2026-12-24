@@ -19,6 +19,12 @@ import { createDatePicker } from '../utils/datepicker.js';
 
 type Grid = RaccoonGrid<Record<string, unknown>>;
 
+/** New filter for a column; `null` removes the column's filters. */
+export interface FilterChange {
+  column: ColumnDef;
+  filter: { value: unknown; sign: FilterSign } | null;
+}
+
 /** Per-widget refresh callbacks for multi-select lookup filters (used by updateFilterBarCells). */
 export const MULTI_LOOKUP_SYNC = new WeakMap<HTMLElement, () => void>();
 
@@ -71,23 +77,55 @@ export const FilterMixin = {
         if (onePerColumn) this.store.filters = this.store.filters.filter(f => f.column.id !== column.id);
         if (!isEmpty || isValueless) this.store.filters.push({ column, value, sign });
       }
+      this._currentPage = 1;
       this._triggerServerRequest();
       this.renderHeader();
-      this._emit('raccoon:filter', { grid: this, filters: this.store.filters.map(f => ({ columnId: f.column.id, value: f.value, sign: f.sign })) });
+      this._emitFilter();
       return;
     }
 
-    if (this.store.rowGroups.length) {
-      this.store.filterForRowGrouping(column, value, sign, onePerColumn);
-    } else {
-      this.store.filter(column, value, sign, onePerColumn);
+    this.store.filter(column, value, sign, onePerColumn);
+    this._refreshView(true);
+    this._updateFilterActiveIndicators();
+    this._emitFilter();
+  },
+
+  _emitFilter(this: Grid): void {
+    this._emit('raccoon:filter', {
+      grid: this,
+      filters: this.store.filters.map(f => ({ columnId: f.column.id, value: f.value, sign: f.sign })),
+    });
+  },
+
+  /**
+   * Replace the filters of several columns at once (`filter: null` removes them): one
+   * `raccoon:beforeFilter` per column (cancelling drops that column only), then a single refresh or
+   * server request and a single `raccoon:filter`.
+   */
+  _applyFilterChanges(this: Grid, changes: FilterChange[]): void {
+    const accepted = changes.filter(({ column, filter }) => this._emit('raccoon:beforeFilter', {
+      grid: this,
+      columnId: column.id,
+      value: filter?.value ?? null,
+      sign: filter?.sign ?? this.store.filters.find(f => f.column.id === column.id)?.sign ?? '=',
+    }));
+    if (!accepted.length) return;
+
+    const ids = new Set(accepted.map(c => c.column.id));
+    this.store.filters = this.store.filters.filter(f => !ids.has(f.column.id));
+    for (const { column, filter } of accepted) {
+      if (filter) this.store.filters.push({ column, ...filter });
     }
 
-    this.scroller.totalRows = this.store.getDisplayedDataTotal();
-    this.scroller.scrollTo(0);
-    this.renderVisibleRows();
-    this._updateFilterActiveIndicators();
-    this._emit('raccoon:filter', { grid: this, filters: this.store.filters.map(f => ({ columnId: f.column.id, value: f.value, sign: f.sign })) });
+    if (this.config.serverAdapter) {
+      this._currentPage = 1;
+      this._triggerServerRequest();
+    } else {
+      this.store.applyFilters();
+      this._refreshView(true);
+    }
+    this.renderHeader();
+    this._emitFilter();
   },
 
   clearFilter(this: Grid, column?: ColumnDef, sign?: FilterSign): void {
@@ -99,25 +137,19 @@ export const FilterMixin = {
       } else {
         this.store.filters = [];
       }
+      this._currentPage = 1;
       this._triggerServerRequest();
       this.renderHeader();
       this.updateFilterBarCells();
-      this._emit('raccoon:filter', { grid: this, filters: this.store.filters.map(f => ({ columnId: f.column.id, value: f.value, sign: f.sign })) });
+      this._emitFilter();
       return;
     }
 
-    if (this.store.rowGroups.length) {
-      this.store.clearFilterForGrouping(column, sign);
-    } else {
-      this.store.clearFilter(column, sign);
-    }
-
-    this.scroller.totalRows = this.store.getDisplayedDataTotal();
-    this.scroller.scrollTo(0);
-    this.renderVisibleRows();
+    this.store.clearFilter(column, sign);
+    this._refreshView(true);
     this.renderHeader();
     this.updateFilterBarCells();
-    this._emit('raccoon:filter', { grid: this, filters: this.store.filters.map(f => ({ columnId: f.column.id, value: f.value, sign: f.sign })) });
+    this._emitFilter();
   },
 
   // -------------------------------------------------------------------------
@@ -176,6 +208,7 @@ export const FilterMixin = {
     if (activeFilter) filterInput.value = String(activeFilter.value ?? '');
 
     const debouncedFilter = debounce((value: string) => {
+      if (!this.el) return; // destroyed while waiting
       if (value === '' && currentSign !== 'empty' && currentSign !== '!empty' && currentSign !== 'T' && currentSign !== 'F' && currentSign !== '+' && currentSign !== '-') {
         this.clearFilter(col);
       } else {

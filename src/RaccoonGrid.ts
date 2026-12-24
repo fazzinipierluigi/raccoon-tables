@@ -58,7 +58,7 @@ import { getLocale, formatPageInfo, type RaccoonLocale } from './utils/i18n.js';
 import { BodyMixin } from './mixins/Body.js';
 import { HeaderMixin } from './mixins/Header.js';
 import { SortMixin } from './mixins/Sort.js';
-import { FilterMixin } from './mixins/Filter.js';
+import { FilterMixin, type FilterChange } from './mixins/Filter.js';
 import { ColumnMixin } from './mixins/Column.js';
 import { SelectionMixin, type CellRange, type ActiveCell } from './mixins/Selection.js';
 import { KeyNavigationMixin } from './mixins/KeyNavigation.js';
@@ -617,40 +617,26 @@ export class RaccoonGrid<T extends RowData = RowData> {
       return;
     }
 
-    // 4. Reset data transforms
+    // 4. Replace sort and filters
     this.store.sorters = [];
+    for (const s of layout.sort ?? []) {
+      const col = this.columnsById[s.columnId];
+      if (col) this.store.sorters.push({ column: col, dir: s.dir });
+    }
+
     this.store.filters = [];
-    this.store.sortedData = undefined;
-    this.store.filteredData = undefined;
-
-    // 5. Apply sort
-    if (layout.sort?.length && !this.store.serverMode) {
-      for (const s of layout.sort) {
-        const col = this.columnsById[s.columnId];
-        if (col) this.store.sorters.push({ column: col, dir: s.dir });
-      }
-      this.store.reSort();
-      this.store.prevAction = 'sort';
+    for (const f of layout.filters ?? []) {
+      const col = this.columnsById[f.columnId];
+      if (col && !this._isFilterSignAllowed(col, f.sign)) {
+        warn(`setLayout: operator "${f.sign}" is not allowed on column "${col.id}" — filter ignored.`);
+      } else if (col) this.store.filters.push({ column: col, value: f.value, sign: f.sign });
     }
 
-    // 6. Apply filters
-    if (layout.filters?.length && !this.store.serverMode) {
-      for (const f of layout.filters) {
-        const col = this.columnsById[f.columnId];
-        if (col && !this._isFilterSignAllowed(col, f.sign)) {
-          warn(`setLayout: operator "${f.sign}" is not allowed on column "${col.id}" — filter ignored.`);
-        } else if (col) this.store.filters.push({ column: col, value: f.value, sign: f.sign });
-      }
-      this.store.reFilter();
-    }
-
-    // 7. Apply row groups
-    if (layout.rowGroups !== undefined && !this.store.serverMode) {
+    // 5. Row groups (kept when the layout does not mention them), then recompute the rows
+    if (layout.rowGroups !== undefined) {
       this.store.reConfigRowGroups(filterGroupable(layout.rowGroups, this.allColumns, 'setLayout'));
-    } else if (!layout.sort?.length && !layout.filters?.length) {
-      this.store.displayedData = undefined;
-      this.store.updateIndexes();
     }
+    this.store.applyFilters();
 
     // 8. Apply pagination
     if (layout.pagination && this.config.pagination?.enabled) {
@@ -729,7 +715,9 @@ export class RaccoonGrid<T extends RowData = RowData> {
 
     const doSearch = debounce((value: string) => {
       this._globalSearch = value || undefined;
+      if (!this.el) return; // destroyed while waiting
       if (this.config.serverAdapter) {
+        this._currentPage = 1;
         this._triggerServerRequest();
       } else {
         this._applyGlobalSearch(value);
@@ -743,28 +731,20 @@ export class RaccoonGrid<T extends RowData = RowData> {
   }
 
   _applyGlobalSearch(value: string): void {
-    if (!value) {
-      // Restore data without global filter
-      this.store.filteredData = undefined;
-      if (this.store.filters.length) {
-        this.store.reFilter(false);
-      } else {
-        this.store.displayedData = undefined;
-      }
-    } else {
-      // Multi-column text match
-      this.store.filteredData = this.store.data.filter(item =>
-        this.visibleColumns.some(col => {
-          const v = col.getter ? col.getter({ item, column: col }) : item[col.index!];
-          return String(v ?? '').toLocaleLowerCase().includes(value.toLocaleLowerCase());
-        })
-      );
-      this.store.displayedData = this.store.filteredData;
-      this.store.updateIndexMapAfterFilter();
-    }
+    this.store.setSearch(value, this.visibleColumns.slice());
+    this._refreshView(true);
+  }
 
+  /** Client mode: redraw after filters / search / sort changed the rows; paging is sliced again. */
+  _refreshView(resetPage: boolean): void {
+    if (this.config.pagination?.enabled) {
+      if (resetPage) this._currentPage = 1;
+      this._applyPagination(resetPage);
+      this._renderPagination();
+      return;
+    }
     this.scroller.totalRows = this.store.getDisplayedDataTotal();
-    this.scroller.scrollTo(0);
+    if (resetPage) this.scroller.scrollTo(0);
     this.renderVisibleRows();
   }
 
@@ -779,7 +759,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
   _getPaginationTotal(): number {
     if (this.config.serverAdapter) return this.store.serverTotal;
     if (this.store.rowGroups.length) return this.store.getDisplayedDataTotal();
-    return this.store.filteredData?.length ?? this.store.sortedData?.length ?? this.store.data.length;
+    return this._getPagedRows().length;
   }
 
   /**
@@ -934,7 +914,13 @@ export class RaccoonGrid<T extends RowData = RowData> {
     this._emit('raccoon:pageChange', { grid: this, page: this._currentPage, pageSize: this._pageSize });
   }
 
-  _applyPagination(): void {
+  /** Client mode without groups: every row matching the filters, in sort order, before paging. */
+  _getPagedRows(): GridItem[] {
+    const { sorters, sortedData, filteredData, data } = this.store;
+    return (sorters.length ? sortedData : undefined) ?? filteredData ?? data;
+  }
+
+  _applyPagination(scrollToTop = true): void {
     this._groupPageOffset = 0;
     if (this.store.rowGroups.length) {
       // displayedData is the full flat group tree (group headers + expanded data rows).
@@ -945,18 +931,22 @@ export class RaccoonGrid<T extends RowData = RowData> {
       const start = (this._currentPage - 1) * this._pageSize;
       this._groupPageOffset = start;
       this.scroller.totalRows = Math.max(0, Math.min(this._pageSize, total - start));
-      this.scroller.scrollTo(0);
+      if (scrollToTop) this.scroller.scrollTo(0);
       this.clearRows();
       this.renderVisibleRows();
       return;
     }
-    const all = this.store.filteredData ?? this.store.sortedData ?? this.store.data;
+    this._slicePage();
+    if (scrollToTop) this.scroller.scrollTo(0);
+    this.renderVisibleRows();
+  }
+
+  /** Put the rows of the current page in `displayedData`. */
+  _slicePage(): void {
     const start = (this._currentPage - 1) * this._pageSize;
-    this.store.displayedData = all.slice(start, start + this._pageSize);
+    this.store.displayedData = this._getPagedRows().slice(start, start + this._pageSize);
     this.store.updateIndexes();
     this.scroller.totalRows = this.store.displayedData.length;
-    this.scroller.scrollTo(0);
-    this.renderVisibleRows();
   }
 
   // -------------------------------------------------------------------------
@@ -1056,6 +1046,8 @@ export class RaccoonGrid<T extends RowData = RowData> {
   clearSort(_column?: ColumnDef, _multi?: boolean): void { throw new Error('mixin not applied'); }
 
   filter(_column: ColumnDef, _value: unknown, _sign?: FilterSign, _onePerColumn?: boolean): void { throw new Error('mixin not applied'); }
+  _emitFilter(): void { throw new Error('mixin not applied'); }
+  _applyFilterChanges(_changes: FilterChange[]): void { throw new Error('mixin not applied'); }
   clearFilter(_column?: ColumnDef, _sign?: FilterSign): void { throw new Error('mixin not applied'); }
   showFilterSignList(_col: ColumnDef, _btn: HTMLElement, _cb: (sign: FilterSign) => void): void { throw new Error('mixin not applied'); }
   _createBooleanFilterSelect(_col: ColumnDef): HTMLElement { throw new Error('mixin not applied'); }

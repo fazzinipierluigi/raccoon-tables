@@ -26,11 +26,11 @@ export const SortMixin = {
 
     this.store.memorizePrevRowIndexesMap();
 
+    this.store.sort(column, dir, multi);
     if (this.store.rowGroups.length) {
-      this.store.sort(column, dir, multi);
-      this.renderVisibleRows();
+      this._refreshView(false);
     } else {
-      this.store.sort(column, dir, multi);
+      if (this.config.pagination?.enabled) this._slicePage();
       this.renderVisibleRowsAfterSort();
     }
 
@@ -46,13 +46,13 @@ export const SortMixin = {
         this.store.sorters = [];
       }
       this._triggerServerRequest();
-      this._emit('raccoon:sort', { grid: this, sorters: [] });
+      this.renderHeader();
+      this._emit('raccoon:sort', { grid: this, sorters: this.store.sorters.map(s => ({ columnId: s.column.id, dir: s.dir })) });
       return;
     }
 
     this.store.clearSort(column, multi);
-    this.scroller.totalRows = this.store.getDisplayedDataTotal();
-    this.renderVisibleRows();
+    this._refreshView(false);
     this.renderHeader();
     this._emit('raccoon:sort', { grid: this, sorters: this.store.sorters.map(s => ({ columnId: s.column.id, dir: s.dir })) });
   },

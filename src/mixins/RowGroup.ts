@@ -15,7 +15,7 @@ type Grid = RaccoonGrid<Record<string, unknown>>;
 export const RowGroupMixin = {
   expand(this: Grid, group: string): void {
     // server mode: filters were applied by the server, the page holds only matching rows
-    if (this.store.filters.length && !this.store.serverMode) {
+    if (this.store.isFiltered && !this.store.serverMode) {
       this.store.expandForFiltering(group);
     } else {
       this.store.expand(group);
@@ -24,7 +24,7 @@ export const RowGroupMixin = {
   },
 
   collapse(this: Grid, group: string): void {
-    if (this.store.filters.length && !this.store.serverMode) {
+    if (this.store.isFiltered && !this.store.serverMode) {
       this.store.collapseForFiltering(group);
     } else {
       this.store.collapse(group);
