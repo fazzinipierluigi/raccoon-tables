@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Responsive list mode, opt-in with `config.responsive`: in a narrow container the table becomes a
   touch-first list of cards with search, filter chips, filter / sort / group panels and a compact pager.
-  Data, filters, sort, groups, page and selection are kept and changing mode sends no request. The server
+  Data, filters, sort, groups, page and selection are kept and changing mode sends no data request. The server
   protocol does not change; without `responsive` the grid is always a table.
 - Column option `responsive: { role, label, priority }`; `responsive.renderItem` and `responsive.onItemClick`.
 - `getDisplayMode()`, `setDisplayMode()` and the event `raccoon:displayModeChange`.
@@ -27,6 +27,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   after sorting or searching could lose the other one, or show rows of the previous result.
 - `setData()` after `clearFilter()` kept showing the old rows.
 - A focused field of the filter row did not fill the height of the row.
+- Changing a filter or the search goes back to page 1, in client and server mode.
+- Client mode with paging: opening or closing a group no longer scrolls back to the top.
+- Number filters accept a decimal comma (`7,5`).
 - Menus, filter lists and calendars could stay open after `destroy()`.
 
 ## [2.2.0] - 2026-12-22

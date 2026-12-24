@@ -7,12 +7,13 @@
  * In server mode, any filter change is forwarded to ServerAdapter.
  */
 
+import type { Filter } from '../core/Store.js';
 import type { RaccoonGrid } from '../RaccoonGrid.js';
 import type { ColumnDef, FilterSign, LookupConfig, LookupOption } from '../types.js';
 import { warn } from '../utils/columnRules.js';
 import { cls } from '../utils/cls.js';
 import { div, input } from '../utils/dom.js';
-import { SIGN_TO_TEXT, signLabel } from '../utils/misc.js';
+import { SIGN_TO_TEXT, decimalText, signLabel } from '../utils/misc.js';
 import { svg, FILTER_SIGN_ICONS } from '../utils/svg.js';
 import { debounce } from '../utils/debounce.js';
 import { createDatePicker } from '../utils/datepicker.js';
@@ -136,24 +137,19 @@ export const FilterMixin = {
   },
 
   clearFilter(this: Grid, column?: ColumnDef, sign?: FilterSign): void {
+    this._removeFilters(f => !column || (f.column.id === column.id && (!sign || f.sign === sign)));
+  },
+
+  /** Remove the matching filters with one refresh (client) or one request (server). */
+  _removeFilters(this: Grid, match: (filter: Filter) => boolean): void {
+    this.store.filters = this.store.filters.filter(f => !match(f));
     if (this.config.serverAdapter) {
-      if (column) {
-        this.store.filters = sign
-          ? this.store.filters.filter(f => !(f.column.id === column.id && f.sign === sign))
-          : this.store.filters.filter(f => f.column.id !== column.id);
-      } else {
-        this.store.filters = [];
-      }
       this._currentPage = 1;
       this._triggerServerRequest();
-      this.renderHeader();
-      this.updateFilterBarCells();
-      this._emitFilter();
-      return;
+    } else {
+      this.store.applyFilters();
+      this._refreshView(true);
     }
-
-    this.store.clearFilter(column, sign);
-    this._refreshView(true);
     this.renderHeader();
     this.updateFilterBarCells();
     this._emitFilter();
@@ -197,7 +193,7 @@ export const FilterMixin = {
       this.showFilterSignList(col, signBtn, (sign) => {
         currentSign = sign;
         setSignButton(this, signBtn, SIGN_TO_TEXT[sign] ?? 'Contains');
-        const val = filterInput.value.trim();
+        const val = decimalText(col, filterInput.value.trim());
         if (val || sign === 'empty' || sign === '!empty' || sign === 'T' || sign === 'F' || sign === '+' || sign === '-') {
           this.filter(col, val || null, sign, true);
         }
@@ -216,7 +212,7 @@ export const FilterMixin = {
       if (value === '' && currentSign !== 'empty' && currentSign !== '!empty' && currentSign !== 'T' && currentSign !== 'F' && currentSign !== '+' && currentSign !== '-') {
         this.clearFilter(col);
       } else {
-        this.filter(col, value || null, currentSign, true);
+        this.filter(col, decimalText(col, value) || null, currentSign, true);
       }
     }, this.config.filterDebounceMs ?? 300);
 
@@ -227,7 +223,7 @@ export const FilterMixin = {
     filterInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         debouncedFilter.cancel();
-        const val = filterInput.value.trim();
+        const val = decimalText(col, filterInput.value.trim());
         if (val || currentSign === 'empty' || currentSign === '!empty' || currentSign === 'T' || currentSign === 'F') {
           this.filter(col, val || null, currentSign, true);
         } else {

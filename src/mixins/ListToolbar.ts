@@ -9,9 +9,9 @@
 import type { ColumnDef, FilterSign, LookupConfig, LookupOption, SortDir } from '../types.js';
 import { isGroupable } from '../utils/columnRules.js';
 import { cls } from '../utils/cls.js';
-import { formatDisplay } from '../utils/datepicker.js';
+import { dateText, formatDisplay } from '../utils/datepicker.js';
 import { div, el, span } from '../utils/dom.js';
-import { SIGN_TO_TEXT, signLabel } from '../utils/misc.js';
+import { SIGN_TO_TEXT, decimalText, signLabel } from '../utils/misc.js';
 import { openSheet } from '../utils/sheet.js';
 import { svg } from '../utils/svg.js';
 import { loadLookupOptions, type FilterChange } from './Filter.js';
@@ -153,7 +153,7 @@ export const ListToolbarMixin = {
         chip.append(text, icon(svg.remove));
         chip.setAttribute('aria-label', `${this._locale.listRemoveFilter}: ${text.textContent}`);
         chip.addEventListener('click', () => {
-          this.clearFilter(f.column, f.sign);
+          this._removeFilters(x => x === f);
           const left = subbar.querySelectorAll<HTMLElement>(`.${cls.listChip}`);
           (left[Math.min(i, left.length - 1)] ?? this._list?.buttons?.querySelector('button'))?.focus();
         });
@@ -169,8 +169,8 @@ export const ListToolbarMixin = {
     const name = columnName(col);
     const loc = this._locale;
     if (col.type === 'boolean') {
-      const text = sign === 'T' ? loc.filterTrue : sign === 'F' ? loc.filterFalse : loc.filterNull;
-      return `${name}: ${text}`;
+      const text = { T: loc.filterTrue, F: loc.filterFalse, empty: loc.filterNull }[sign as string];
+      if (text) return `${name}: ${text}`;
     }
     const values = Array.isArray(value) ? value : [value];
     if (col.filterLookup && (sign === '==' || sign === 'in')) {
@@ -180,7 +180,7 @@ export const ListToolbarMixin = {
     const operator = signLabel(this._getTypeSigns(col).find(s => s.sign === sign)?.text ?? SIGN_TO_TEXT[sign] ?? sign, loc);
     if (VALUELESS.has(sign)) return `${name} ${operator}`;
     const isDate = col.type === 'date' || col.type === 'datetime';
-    const text = isDate && value ? formatDisplay(String(value), col.type === 'datetime', this.config.locale) : values.join(', ');
+    const text = isDate && value ? formatDisplay(dateText(value), col.type === 'datetime', this.config.locale) : values.join(', ');
     return `${name} ${operator} ${text}`;
   },
 
@@ -340,7 +340,7 @@ export const ListToolbarMixin = {
     const name = columnName(col);
     const isDate = col.type === 'date' || col.type === 'datetime';
     let sign: FilterSign = active?.sign ?? this._defaultFilterSign(col, isDate ? '==' : '=');
-    let value = active?.value == null ? '' : String(active.value);
+    let value = active?.value == null ? '' : isDate ? dateText(active.value) : String(active.value);
 
     const operator = el('select', cls.sheetOperator);
     operator.setAttribute('aria-label', `${loc.listOperator}: ${name}`);
@@ -361,7 +361,7 @@ export const ListToolbarMixin = {
       input.autocomplete = 'off';
       input.placeholder = col.filterPlaceholder ?? '';
       input.setAttribute('aria-label', name);
-      input.addEventListener('input', () => { value = input.value.trim(); });
+      input.addEventListener('input', () => { value = decimalText(col, input.value.trim()); });
       field = input;
     }
     field.classList.add(cls.sheetValue);

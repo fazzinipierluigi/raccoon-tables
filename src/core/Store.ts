@@ -172,6 +172,7 @@ export class Store {
   serverMode = false;
 
   private idSeed = 0;
+  private groupIdSeed = 0; // never reset: a new group must not take the id of an old one
   private $isOriginalDataIndexesSet = false;
 
   onChange?: (params: { value: unknown; oldValue: unknown; item: GridItem; column: ColumnDef }) => void;
@@ -714,6 +715,7 @@ export class Store {
       this.reFilter(false);
       if (this.sorters.length) this.reSort();
     } else if (this.isFiltered) {
+      this.set$rowGroupValue();
       this.filteredData = this.runFilters(this.data.slice());
       this.rowGroupDataForFiltering();
       this.sortGroupsForFiltering();
@@ -721,13 +723,12 @@ export class Store {
       this.updateIndexes();
     } else {
       this.filteredData = undefined;
-      // expand state may have changed while the filtered groups were shown
-      this.expandedGroupsWithDataChildren = {};
-      for (const g in this.groupDetails) {
-        const gd = this.groupDetails[g];
-        gd.expanded = !!this.expandedGroups[g];
-        if (gd.expanded && !gd.$hasChildrenGroups) this.expandedGroupsWithDataChildren[g] = true;
-      }
+      // rows may have been added or removed, and groups expanded, while the filtered groups were shown
+      const previous = this.groupDetails ?? {};
+      this.set$rowGroupValue();
+      this.generateGroupDetails();
+      for (const g in this.groupDetails) this.groupDetails[g].selectedStatus = previous[g]?.selectedStatus;
+      this.sortGroups();
       this.generateDisplayedGroupedData();
       this.updateIndexes();
     }
@@ -1199,7 +1200,7 @@ export class Store {
         $groupLevel: groupLevel!,
         $isGroupRow: true,
         $hasChildrenGroups: hasChildrenGroups,
-        id: GROUP_ID_PREFIX + this.generateId(), // own namespace: never collides with row ids
+        id: GROUP_ID_PREFIX + this.groupIdSeed++, // own namespace: never collides with row ids
         childrenAmount: this.groupsChildren[groupName]?.length ?? 0,
         amount: 0,
         expanded,
@@ -1272,7 +1273,7 @@ export class Store {
         $groupLevel: groupLevel!,
         $isGroupRow: true,
         $hasChildrenGroups: hasChildrenGroups,
-        id: gd?.id ?? this.generateId(),
+        id: gd?.id ?? GROUP_ID_PREFIX + this.groupIdSeed++,
         childrenAmount: this.groupsChildrenForFiltering![groupName]?.length ?? 0,
         amount: 0,
         expanded,
@@ -1726,7 +1727,7 @@ export class Store {
         $groupLevel: level,
         $isGroupRow: true,
         $hasChildrenGroups: group !== name,
-        id: GROUP_ID_PREFIX + this.generateId(), // own namespace: never collides with row ids
+        id: GROUP_ID_PREFIX + this.groupIdSeed++, // own namespace: never collides with row ids
         childrenAmount: 0,
         amount: 0,
         expanded: true,

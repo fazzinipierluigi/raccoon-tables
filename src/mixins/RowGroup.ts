@@ -56,8 +56,9 @@ export const RowGroupMixin = {
     if (this.config.pagination?.enabled) {
       const newTotal = this.store.getDisplayedDataTotal();
       const maxPage = Math.max(1, Math.ceil(newTotal / this._pageSize));
-      this._currentPage = Math.min(this._currentPage, maxPage);
-      this._applyPagination();
+      const page = this._currentPage;
+      this._currentPage = Math.min(page, maxPage);
+      this._applyPagination(page !== this._currentPage);
       this._renderPagination();
     } else {
       this.scroller.totalRows = this.store.getDisplayedDataTotal();

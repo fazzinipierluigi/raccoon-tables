@@ -1636,6 +1636,30 @@ body.rt-column-dragging {
   padding: 8px 12px;
 }
 
+/* Fixed height: the space belongs to the cards */
+.rt-wrap.rt-list:not(.rt-page-scroll) {
+  overflow-y: auto; /* only when even the smallest list does not fit */
+}
+
+.rt-wrap.rt-list:not(.rt-page-scroll) > * {
+  flex-shrink: 0;
+}
+
+.rt-wrap.rt-list:not(.rt-page-scroll) > .rt-body {
+  flex-shrink: 1;
+  min-height: 160px;
+}
+
+.rt-wrap.rt-list:not(.rt-page-scroll) .rt-list-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.rt-wrap.rt-list:not(.rt-page-scroll) .rt-list-chip {
+  flex-shrink: 0;
+}
+
 .rt-list-select-all + .rt-list-chips {
   padding-top: 0;
 }
@@ -1666,6 +1690,7 @@ body.rt-column-dragging {
 
 .rt-list-item {
   display: flex;
+  flex-wrap: wrap; /* wide actions go below the content */
   align-items: flex-start;
   padding: 12px;
   border-bottom: 1px solid var(--rt-color-border);
@@ -1707,8 +1732,14 @@ body.rt-column-dragging {
 }
 
 .rt-list-content {
-  flex: 1 1 0;
+  flex: 1 1 50%;
   min-width: 0;
+}
+
+.rt-list-custom {
+  overflow-x: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
 }
 
 .rt-list-content > * + * {
@@ -1795,12 +1826,19 @@ body.rt-column-dragging {
   flex-shrink: 0;
   align-items: center;
   gap: 4px;
-  max-width: 45%;
-  margin-inline-start: 8px;
+  max-width: 100%;
+  margin-inline-start: auto;
+  padding-inline-start: 8px;
 }
 
 .rt-list-action {
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.rt-list-action.rt-cell-overflow {
+  overflow: visible;
 }
 
 /* ---- Groups ---- */

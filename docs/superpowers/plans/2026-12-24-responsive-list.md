@@ -47,10 +47,10 @@
 - `FilterMixin._applyFilterChanges(changes: Array<{ column: ColumnDef; filter: { value: unknown; sign: FilterSign } | null }>): void`
   (one `raccoon:beforeFilter` per change, one refresh, one `raccoon:filter`)
 
-- [ ] **Step 1: failing tests.** Unit: filter A → sort → filter same column B returns all B rows; filter col1, col2, then change col1 returns the right rows; search + filter intersect in both orders; search survives sort and clearSort; grouped + search shows only matching groups with their counts; `expandAll`/`collapseAll` keep the filter. Browser: client paging, page 3, `filter()` → 10 rows, info `1–10 of 50`; sort on page 2 shows rows 11–20 of the sorted set; clearSort and search equally; server filter / clearFilter / search from page 5 → body `page: 1`, `start: 0`; server `clearSort(col, true)` emits the remaining sorters and refreshes `aria-sort`.
-- [ ] **Step 2: run, expect failures.**
-- [ ] **Step 3: implement.** `filter()`/`clearFilter()` and grouped variants mutate `filters` then call `applyFilters()`. Grouped displayed data sorts leaf rows when sorters exist. Pagination slices `sortedData` when sorters are active, else `filteredData ?? data`.
-- [ ] **Step 4: run all tests, expect pass.** - [ ] **Step 5: commit** `fix: recompute filters, search, sort and paging together`
+- [x] **Step 1: failing tests.** Unit: filter A → sort → filter same column B returns all B rows; filter col1, col2, then change col1 returns the right rows; search + filter intersect in both orders; search survives sort and clearSort; grouped + search shows only matching groups with their counts; `expandAll`/`collapseAll` keep the filter. Browser: client paging, page 3, `filter()` → 10 rows, info `1–10 of 50`; sort on page 2 shows rows 11–20 of the sorted set; clearSort and search equally; server filter / clearFilter / search from page 5 → body `page: 1`, `start: 0`; server `clearSort(col, true)` emits the remaining sorters and refreshes `aria-sort`.
+- [x] **Step 2: run, expect failures.**
+- [x] **Step 3: implement.** `filter()`/`clearFilter()` and grouped variants mutate `filters` then call `applyFilters()`. Grouped displayed data sorts leaf rows when sorters exist. Pagination slices `sortedData` when sorters are active, else `filteredData ?? data`.
+- [x] **Step 4: run all tests, expect pass.** - [ ] **Step 5: commit** `fix: recompute filters, search, sort and paging together`
 
 ### Task 2: Error/empty states, popup cleanup, filter focus
 
@@ -62,8 +62,8 @@
 - `DatePickerOptions.onToggle?: (close: (() => void) | null) => void`, `prevMonthLabel`, `nextMonthLabel`, `clearLabel`
 - `RaccoonGrid._updateEmptyState()`; classes `rt-empty`, `rt-error`, `rt-error-retry`; locale keys `noResults`, `loadError`, `retry`
 
-- [ ] **Step 1: failing tests.** 500 → `.rt-loading` hidden, no `aria-busy`, `.rt-error[role=alert]` with Retry; Retry repeats the body and success removes the error; rows already loaded stay; `onError` called once. Empty data / no match → `.rt-empty`; not shown while the first server load is pending. Focus: for text, select, multi lookup and date fields, control height equals cell content height and `getComputedStyle(cell).outlineStyle` is `solid`; row height unchanged. Destroy with header menu, sign list, multi list and date picker open leaves none in `document.body`; a pending filter debounce does nothing afterwards.
-- [ ] **Step 2: run, expect failures.** - [ ] **Step 3: implement.** - [ ] **Step 4: all pass.** - [ ] **Step 5: commit** `fix: error and empty states, popup cleanup, filter focus ring`
+- [x] **Step 1: failing tests.** 500 → `.rt-loading` hidden, no `aria-busy`, `.rt-error[role=alert]` with Retry; Retry repeats the body and success removes the error; rows already loaded stay; `onError` called once. Empty data / no match → `.rt-empty`; not shown while the first server load is pending. Focus: for text, select, multi lookup and date fields, control height equals cell content height and `getComputedStyle(cell).outlineStyle` is `solid`; row height unchanged. Destroy with header menu, sign list, multi list and date picker open leaves none in `document.body`; a pending filter debounce does nothing afterwards.
+- [x] **Step 2: run, expect failures.** - [ ] **Step 3: implement.** - [ ] **Step 4: all pass.** - [ ] **Step 5: commit** `fix: error and empty states, popup cleanup, filter focus ring`
 
 ### Task 3: Translate every built-in text
 
@@ -71,8 +71,8 @@
 
 **Interfaces — Produces:** `signLabel(text: string, locale: RaccoonLocale): string` in misc.ts; flat keys `sign*`, `filterNull`, `datepickerPrevMonth`, `datepickerNextMonth`, and the list keys: `listFilters, listSort, listGroup, listApply, listReset, listClose, listShowMore, listShowLess, listNoSort, listAscending, listDescending, listOperator, listRemoveFilter, pageOf ('Page {page} of {total}'), pageOnly ('Page {page}')`.
 
-- [ ] **Step 1: failing tests.** Same non-empty key set in 5 locales; placeholders of each pattern identical to `en`; `locale: 'it'` shows `Contiene` in the sign menu and tooltip; `localeOverride: { signContains: 'X' }` wins; English menu unchanged.
-- [ ] **Step 2: fail.** - [ ] **Step 3: implement.** - [ ] **Step 4: pass.** - [ ] **Step 5: commit** `feat: translate filter operators and date picker labels`
+- [x] **Step 1: failing tests.** Same non-empty key set in 5 locales; placeholders of each pattern identical to `en`; `locale: 'it'` shows `Contiene` in the sign menu and tooltip; `localeOverride: { signContains: 'X' }` wins; English menu unchanged.
+- [x] **Step 2: fail.** - [ ] **Step 3: implement.** - [ ] **Step 4: pass.** - [ ] **Step 5: commit** `feat: translate filter operators and date picker labels`
 
 ### Task 4: Mode selection and switching
 
@@ -80,8 +80,8 @@
 
 **Interfaces — Produces:** types `ResponsiveConfig`, `ColumnResponsive`, `DisplayMode = 'grid' | 'list'`, `DisplayModeSetting = 'auto' | DisplayMode`; `getDisplayMode()`, `setDisplayMode()`, event `raccoon:displayModeChange`; `_initDisplayMode()`, `_syncDisplayMode()`; `Scroller.observeContainer(el, cb)`, `Scroller.getRowTop` used by `scrollTo`.
 
-- [ ] **Step 1: failing tests.** No `responsive`: stays grid at 320 px, no `rt-list`/`rt-responsive` class. Auto: 639 → list, 650 stays list, 664 → grid; starts in list without an event; one event per real change; width 0 keeps the mode; fixed `config.width` does not block list; grid→list→grid keeps filters, sort, groups, page, selection, search text and first visible row, fixed height and page scroll, with zero extra requests; `getLayout()` equal before/after and in list; `setLayout()` in list; `destroy()` leaves no listeners or observers.
-- [ ] **Step 2: fail.** - [ ] **Step 3: implement.** - [ ] **Step 4: pass.** Commit together with Task 5.
+- [x] **Step 1: failing tests.** No `responsive`: stays grid at 320 px, no `rt-list`/`rt-responsive` class. Auto: 639 → list, 650 stays list, 664 → grid; starts in list without an event; one event per real change; width 0 keeps the mode; fixed `config.width` does not block list; grid→list→grid keeps filters, sort, groups, page, selection, search text and first visible row, fixed height and page scroll, with zero extra requests; `getLayout()` equal before/after and in list; `setLayout()` in list; `destroy()` leaves no listeners or observers.
+- [x] **Step 2: fail.** - [ ] **Step 3: implement.** - [ ] **Step 4: pass.** Commit together with Task 5.
 
 ### Task 5: Cards and windowed list
 
@@ -91,15 +91,15 @@
 - `class ListMetrics { reset(count, heightOf: (i) => number | undefined); set(i, h): void; top(i): number; indexAt(y): number; readonly total: number; estimate: number }`
 - `resolveCardSlots(cols: ColumnDef[]): { title?: ColumnDef; subtitles: ColumnDef[]; badges: ColumnDef[]; metas: ColumnDef[]; more: ColumnDef[]; actions: ColumnDef[] }`
 
-- [ ] **Step 1: failing tests.** Slots: defaults, explicit roles, priority, 3 max, hidden. Metrics: offsets, binary search bounds, empty. Cards: same HTML as the grid cell for untrusted data, `format` and `render`; `renderItem` string and element; click on button/link/select/label does not call `onItemClick`, plain click and Enter do; `onRowClick` only without `onItemClick`; `setById`, `hideColumn`, `setColumns`, `setData` update cards; show more toggles and survives scrolling; no overflow at 320/375/768 with a 300-char word and an 800 px wide rendered block. Scroll: 10,000 rows of varied height, jumps to 0/30/60/100 % and back → rows contiguous (each top = previous bottom ±1 px), viewport covered, fewer than 80 items in DOM.
-- [ ] **Step 2: fail.** - [ ] **Step 3: implement.** - [ ] **Step 4: pass.** - [ ] **Step 5: commit** `feat: responsive list mode with measured windowing`
+- [x] **Step 1: failing tests.** Slots: defaults, explicit roles, priority, 3 max, hidden. Metrics: offsets, binary search bounds, empty. Cards: same HTML as the grid cell for untrusted data, `format` and `render`; `renderItem` string and element; click on button/link/select/label does not call `onItemClick`, plain click and Enter do; `onRowClick` only without `onItemClick`; `setById`, `hideColumn`, `setColumns`, `setData` update cards; show more toggles and survives scrolling; no overflow at 320/375/768 with a 300-char word and an 800 px wide rendered block. Scroll: 10,000 rows of varied height, jumps to 0/30/60/100 % and back → rows contiguous (each top = previous bottom ±1 px), viewport covered, fewer than 80 items in DOM.
+- [x] **Step 2: fail.** - [ ] **Step 3: implement.** - [ ] **Step 4: pass.** - [ ] **Step 5: commit** `feat: responsive list mode with measured windowing`
 
 ### Task 6: Pager, groups, selection, states in list
 
 **Files:** ListView.ts, ListToolbar.ts, RaccoonGrid.ts (`_setPageSize(n)`), CSS. Test `tests/browser/list.data.test.ts`.
 
-- [ ] **Step 1: failing tests.** `Page 2 of 5`, `Page 2` with unknown total, prev/next disabled at the ends, size select; `beforePageChange` cancel works. Client and server groups: expand/collapse, count, aggregation with column name. Checkbox and select all with partial state. Empty and error visible. `role=list`/`listitem`, root without `role=grid`, restored on leave.
-- [ ] **Step 2: fail.** - [ ] **Step 3: implement.** - [ ] **Step 4: pass.** - [ ] **Step 5: commit** `feat: paging, groups and selection in list mode`
+- [x] **Step 1: failing tests.** `Page 2 of 5`, `Page 2` with unknown total, prev/next disabled at the ends, size select; `beforePageChange` cancel works. Client and server groups: expand/collapse, count, aggregation with column name. Checkbox and select all with partial state. Empty and error visible. `role=list`/`listitem`, root without `role=grid`, restored on leave.
+- [x] **Step 2: fail.** - [ ] **Step 3: implement.** - [ ] **Step 4: pass.** - [ ] **Step 5: commit** `feat: paging, groups and selection in list mode`
 
 ### Task 7: Toolbar, chips and panels
 
@@ -107,15 +107,15 @@
 
 **Interfaces — Produces:** `openSheet({ grid, invoker, title, build: (form, close) => void, onSubmit }): () => void`.
 
-- [ ] **Step 1: failing tests.** Buttons only when usable (`filterBar`, `sortable`, `groupable`, `searchBar`). Server Apply with three fields → one request, exact `filters`, `page: 1`, one `raccoon:filter`; no change → no request; cancelled `beforeFilter` drops only that column; closing discards; reset → one request; two filters on an untouched column kept. `filterSigns` respected, operator names translated. Date field uses `.rt-datepicker-input`, popup inside the dialog, no native date input, Esc closes picker then panel, fits 320 px. Lookup single/multiple/url. Sort, no sort, group. Chips show lookup names and remove one filter. Focus returns to the button. Controls ≥ 44 px, fields ≥ 16 px. `destroy()` with a panel open leaves nothing.
-- [ ] **Step 2: fail.** - [ ] **Step 3: implement.** - [ ] **Step 4: pass.** - [ ] **Step 5: commit** `feat: list toolbar with filter, sort and group panels`
+- [x] **Step 1: failing tests.** Buttons only when usable (`filterBar`, `sortable`, `groupable`, `searchBar`). Server Apply with three fields → one request, exact `filters`, `page: 1`, one `raccoon:filter`; no change → no request; cancelled `beforeFilter` drops only that column; closing discards; reset → one request; two filters on an untouched column kept. `filterSigns` respected, operator names translated. Date field uses `.rt-datepicker-input`, popup inside the dialog, no native date input, Esc closes picker then panel, fits 320 px. Lookup single/multiple/url. Sort, no sort, group. Chips show lookup names and remove one filter. Focus returns to the button. Controls ≥ 44 px, fields ≥ 16 px. `destroy()` with a panel open leaves nothing.
+- [x] **Step 2: fail.** - [ ] **Step 3: implement.** - [ ] **Step 4: pass.** - [ ] **Step 5: commit** `feat: list toolbar with filter, sort and group panels`
 
 ### Task 8: Themes, touch, docs, release preparation
 
 **Files:** CSS, `demo/responsive.html`, `demo/index.html`, DOCUMENTATION.md, README.md, CHANGELOG.md, package.json + lock (2.3.0).
 
-- [ ] **Step 1:** `@media (pointer: coarse)` rules under `.rt-responsive`; reduced motion; safe area; `--rt-list-sticky-top` in `ThemeVars`.
-- [ ] **Step 2:** screenshots at 320, 375, 768, 1024 px, light and dark, 4 themes, panels open, filter focus; look at them and fix what is wrong.
-- [ ] **Step 3:** demo with mocked `fetch`; docs with the full server example, security note on `renderItem`, `onRowDblClick` and `rowHeight: 44` notes; changelog; version.
-- [ ] **Step 4:** typecheck, unit, browser and build all green; jQuery plugin and IIFE smoke check on `dist/`.
-- [ ] **Step 5: commit** `docs: responsive list mode, 2.3.0`; final independent review of the branch.
+- [x] **Step 1:** `@media (pointer: coarse)` rules under `.rt-responsive`; reduced motion; safe area; `--rt-list-sticky-top` in `ThemeVars`.
+- [x] **Step 2:** screenshots at 320, 375, 768, 1024 px, light and dark, 4 themes, panels open, filter focus; look at them and fix what is wrong.
+- [x] **Step 3:** demo with mocked `fetch`; docs with the full server example, security note on `renderItem`, `onRowDblClick` and `rowHeight: 44` notes; changelog; version.
+- [x] **Step 4:** typecheck, unit, browser and build all green; jQuery plugin and IIFE smoke check on `dist/`.
+- [x] **Step 5: commit** `docs: responsive list mode, 2.3.0`; final independent review of the branch.

@@ -27,6 +27,7 @@ export const cls = {
   listItemClickable:         'rt-list-item-clickable',
   listCheck:                 'rt-list-check',
   listContent:               'rt-list-content',
+  listCustom:                'rt-list-custom',
   listHead:                  'rt-list-head',
   listTitle:                 'rt-list-title',
   listSubtitle:              'rt-list-subtitle',

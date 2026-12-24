@@ -106,7 +106,12 @@ const SIGN_LOCALE_KEYS: Record<string, keyof RaccoonLocale> = {
   'Before or Equal': 'signBeforeEqual',
 };
 
-/** Translated name of an operator, given its internal (English) label. */
+/** Filter text of a number column: phones of many countries only type a decimal comma. */
+export function decimalText(col: { type?: string }, text: string): string {
+  return col.type === 'number' || col.type === 'currency' ? text.replace(/^([+-]?\d*),(\d*)$/, '$1.$2') : text;
+}
+
+/** Translated name of a filter operator, from its internal label. */
 export function signLabel(text: string, locale: RaccoonLocale): string {
   const key = SIGN_LOCALE_KEYS[text];
   return key ? locale[key] : text;

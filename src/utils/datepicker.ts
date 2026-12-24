@@ -445,6 +445,15 @@ function parseIsoPart(value: string): Date {
   return new Date(y, m - 1, d);
 }
 
+/** Filter value set by code (a Date, or an ISO string with "T") in the format used here. */
+export function dateText(value: unknown): string {
+  if (value instanceof Date) {
+    const time = [value.getHours(), value.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
+    return `${dateToIso(value)} ${time}`;
+  }
+  return String(value).replace(/^(\d{4}-\d\d-\d\d)T(\d\d:\d\d).*$/, '$1 $2');
+}
+
 export function formatDisplay(value: string, isDatetime: boolean, locale?: string): string {
   const datePart = value.split(' ')[0];
   const [y, m, d] = datePart.split('-').map(Number);

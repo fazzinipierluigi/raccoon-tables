@@ -103,7 +103,6 @@ export interface RaccoonLocale {
   listAscending: string;
   listDescending: string;
   listOperator: string;
-  listValue: string;
   listRemoveFilter: string;
   /** Use literal {page} and {total}. */
   pageOf: string;
@@ -184,7 +183,6 @@ const LOCALES: Record<string, RaccoonLocale> = {
     listAscending: 'Ascending',
     listDescending: 'Descending',
     listOperator: 'Operator',
-    listValue: 'Value',
     listRemoveFilter: 'Remove filter',
     pageOf: 'Page {page} of {total}',
     pageOnly: 'Page {page}',
@@ -262,7 +260,6 @@ const LOCALES: Record<string, RaccoonLocale> = {
     listAscending: 'Crescente',
     listDescending: 'Decrescente',
     listOperator: 'Operatore',
-    listValue: 'Valore',
     listRemoveFilter: 'Rimuovi filtro',
     pageOf: 'Pagina {page} di {total}',
     pageOnly: 'Pagina {page}',
@@ -340,7 +337,6 @@ const LOCALES: Record<string, RaccoonLocale> = {
     listAscending: 'Ascendente',
     listDescending: 'Descendente',
     listOperator: 'Operador',
-    listValue: 'Valor',
     listRemoveFilter: 'Quitar filtro',
     pageOf: 'Página {page} de {total}',
     pageOnly: 'Página {page}',
@@ -418,7 +414,6 @@ const LOCALES: Record<string, RaccoonLocale> = {
     listAscending: 'Croissant',
     listDescending: 'Décroissant',
     listOperator: 'Opérateur',
-    listValue: 'Valeur',
     listRemoveFilter: 'Supprimer le filtre',
     pageOf: 'Page {page} sur {total}',
     pageOnly: 'Page {page}',
@@ -496,7 +491,6 @@ const LOCALES: Record<string, RaccoonLocale> = {
     listAscending: 'Aufsteigend',
     listDescending: 'Absteigend',
     listOperator: 'Operator',
-    listValue: 'Wert',
     listRemoveFilter: 'Filter entfernen',
     pageOf: 'Seite {page} von {total}',
     pageOnly: 'Seite {page}',

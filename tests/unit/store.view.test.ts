@@ -96,4 +96,26 @@ describe('store: filters, search, sort and groups are recomputed together', () =
     s.setData(structuredClone(DATA) as any);
     expect(groups(s)).toEqual([['x', 1]]);
   });
+
+  it('groups follow the data when a filter is cleared', () => {
+    const s = store({ rowGroups: ['dept'], rowGroupExpanded: true });
+    s.data.splice(0, 1); // what grid.remove() does
+    s.setIds();
+    s.filter(name, 'a', '=', true);
+    s.clearFilter();
+    expect(names(s)).toEqual(['beta', 'gamma', 'alpha']); // biggest group first
+    expect(groups(s)).toEqual([['y', 2], ['x', 1]]);
+    s.setData([]);
+    s.filter(name, 'a', '=', true);
+    s.clearFilter();
+    expect(s.displayedData ?? []).toEqual([]);
+  });
+
+  it('clearing a filter keeps the selection state of the groups', () => {
+    const s = store({ rowGroups: ['dept'], rowGroupExpanded: true });
+    s.groupDetails['x'].selectedStatus = 'full';
+    s.filter(name, 'a', '=', true);
+    s.clearFilter();
+    expect(s.groupDetails['x'].selectedStatus).toBe('full');
+  });
 });

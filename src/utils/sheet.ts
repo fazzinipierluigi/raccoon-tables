@@ -86,9 +86,10 @@ export function openSheet(grid: Grid, { title, invoker, body, onApply, onReset }
   dialog.addEventListener('close', close);
 
   // Tap on the backdrop: closes the sheet, unless that tap only dismissed a calendar
-  let hadPopup = false;
-  dialog.addEventListener('mousedown', () => { hadPopup = grid._popups.size > 0; }, true);
-  dialog.addEventListener('click', (e) => { if (e.target === dialog && !hadPopup) close(); });
+  // or began inside the sheet (text selected by dragging)
+  let onBackdrop = false;
+  dialog.addEventListener('mousedown', (e) => { onBackdrop = e.target === dialog && !grid._popups.size; }, true);
+  dialog.addEventListener('click', (e) => { if (e.target === dialog && onBackdrop) close(); });
 
   grid.el!.appendChild(dialog);
   grid._closeSheet = close;

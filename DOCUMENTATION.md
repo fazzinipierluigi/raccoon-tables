@@ -1915,7 +1915,6 @@ const grid = new RaccoonGrid({ localeOverride: ptLocale, columns: [...] });
 | `listAscending` | `'Ascending'` | Sort panel |
 | `listDescending` | `'Descending'` | Sort panel |
 | `listOperator` | `'Operator'` | Filter panel: `aria-label` of the operator |
-| `listValue` | `'Value'` | Filter panel: `aria-label` of the value |
 | `listRemoveFilter` | `'Remove filter'` | `aria-label` of a filter chip’s remove button |
 | `pageOf` | `'Page {page} of {total}'` | Compact pager; uses `{page}`, `{total}` |
 | `pageOnly` | `'Page {page}'` | Compact pager when the total is unknown; uses `{page}` |
@@ -1936,7 +1935,8 @@ const grid = new RaccoonGrid({ localeOverride: ptLocale, columns: [...] });
 
 Opt-in with `config.responsive`. In a narrow container the grid is drawn as a touch-first list of cards.
 It is another view of the same instance: data, filters, search, sort, groups, page and selection stay, and
-changing mode sends **no request**. The server protocol does not change.
+changing mode sends **no data request** (lookup options with a `url` may be read again). The server protocol
+does not change.
 
 ```typescript
 import { RaccoonGrid, escapeHtml } from 'raccoon-tables';
@@ -2020,6 +2020,8 @@ screens do not have: if a double click opens the record in your table, set `onIt
 | Filter chips | filters are active; the button on a chip removes it |
 | Pager: previous, "Page X of Y", next, page size | `pagination.enabled` |
 
+In the filters of number columns a decimal comma is accepted (`7,5`), in the table too.
+
 Panels are native `<dialog>` elements: focus stays inside, Esc and a tap outside close without applying.
 "Apply" sends all the changes in **one** request. Allowed operators (`filterSigns`), lookups and the
 `raccoon:before…` events work as in the table. Date filters use the library's own calendar, never the native
@@ -2029,9 +2031,12 @@ input of the browser.
 
 - Works in page-scroll and fixed-height mode. In page scroll the bar sticks to the top of the viewport; with
   a fixed page header set `themeVars: { '--rt-list-sticky-top': '56px' }`.
-- With `responsive` set and a coarse pointer (touch), controls are at least 44 px and fields use a 16 px
-  font (no zoom on iOS), in the table too. Table rows keep `rowHeight`: set `rowHeight: 44` for tables
-  used by touch.
+- Controls of the list are at least 44 px. With `responsive` set and a coarse pointer (touch), the table gets
+  larger controls too: 44 px for search, pager and menu items, 32 px for the buttons in header and filter
+  row, and fields with a 16 px font (no zoom on iOS). Table rows keep `rowHeight`: set `rowHeight: 44` for
+  tables used by touch.
+- With a fixed `height` the cards get at least 160 px: use 400 px or more when search, filters, selection and
+  pager are all on, or the whole grid scrolls.
 - Animations are off with `prefers-reduced-motion`.
 - Classes: `rt-list-bar`, `rt-list-chip`, `rt-list-item`, `rt-list-title`, `rt-list-subtitle`, `rt-list-badge`,
   `rt-list-meta`, `rt-list-actions`, `rt-list-group`, `rt-sheet` and its `rt-sheet-*` parts.

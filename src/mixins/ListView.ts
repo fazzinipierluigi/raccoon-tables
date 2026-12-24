@@ -183,7 +183,8 @@ export const ListViewMixin = {
 
   _wantedDisplayMode(this: Grid): DisplayMode {
     if (this._displaySetting !== 'auto') return this._displaySetting ?? 'grid';
-    const container = this.el!.parentElement!;
+    const container = this.el!.parentElement;
+    if (!container) return this.getDisplayMode(); // taken out of the page: keep the mode
     this.scroller.observeContainer(container);
     const style = getComputedStyle(container);
     const width = container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -277,10 +278,6 @@ export const ListViewMixin = {
     this.clearRows();
     this._disposeList();
 
-    for (const name of Object.keys(LIST_METHODS)) delete (this as unknown as Record<string, unknown>)[name];
-    delete (this.scroller as Partial<typeof this.scroller>).getRowTop;
-    delete (this.scroller as Partial<typeof this.scroller>).scrollTo;
-
     root.classList.remove(cls.list);
     if (this.config.width) root.style.width = `${this.config.width}px`;
     root.setAttribute('role', 'grid');
@@ -298,12 +295,15 @@ export const ListViewMixin = {
     state.bottomSpacer.remove();
   },
 
-  /** Stop the list's observers and frames (also from destroy()). */
+  /** Stop the list's observers and give the grid its own methods back (also from destroy()). */
   _disposeList(this: Grid): void {
     if (!this._list) return;
     this._list.rowObserver.disconnect();
     if (this._list.frame) cancelAnimationFrame(this._list.frame);
     this._list = null;
+    for (const name of Object.keys(LIST_METHODS)) delete (this as unknown as Record<string, unknown>)[name];
+    delete (this.scroller as Partial<typeof this.scroller>).getRowTop;
+    delete (this.scroller as Partial<typeof this.scroller>).scrollTo;
   },
 
   /** The grid keeps its column widths while the list is shown. */
@@ -456,7 +456,8 @@ export const ListViewMixin = {
   /** Draw the cards around the viewport. Without `force`, only when the drawn ones run short. */
   _renderListWindow(this: Grid, force: boolean): void {
     const state = this._list;
-    if (!state || !this.bodyEl || !state.width) return;
+    // hidden container: every card would be measured as 0 px high
+    if (!state?.width || !this.bodyEl?.clientWidth) return;
     const { metrics } = state;
     const last = metrics.count - 1;
     const buffer = this.scroller.bufferRows;
@@ -590,7 +591,7 @@ export const ListViewMixin = {
     const rowStyle = this.config.rowStyle?.(item);
     if (rowStyle) Object.assign(row.style, rowStyle);
 
-    const content = div(cls.listContent);
+    const content = div(responsive?.renderItem ? [cls.listContent, cls.listCustom] : cls.listContent);
     if (responsive?.renderItem) {
       const custom = responsive.renderItem(item, this as unknown as Grid);
       if (typeof custom === 'string') content.innerHTML = custom; // raw HTML, like column.render

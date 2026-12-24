@@ -47,7 +47,7 @@ import type {
   DisplayMode,
   DisplayModeSetting,
 } from './types.js';
-import { Store } from './core/Store.js';
+import { Store, type Filter } from './core/Store.js';
 import { Scroller } from './core/Scroller.js';
 import { ServerAdapter } from './core/ServerAdapter.js';
 import { filterGroupable, isHideable, warn } from './utils/columnRules.js';
@@ -959,7 +959,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
       this._groupPageOffset = start;
       this.scroller.totalRows = Math.max(0, Math.min(this._pageSize, total - start));
       if (scrollToTop) this.scroller.scrollTo(0);
-      this.clearRows();
+      if (!this._list) this.clearRows(); // the list compares its cards with the rows and reuses them
       this.renderVisibleRows();
       return;
     }
@@ -1124,6 +1124,7 @@ export class RaccoonGrid<T extends RowData = RowData> {
   filter(_column: ColumnDef, _value: unknown, _sign?: FilterSign, _onePerColumn?: boolean): void { throw new Error('mixin not applied'); }
   _emitFilter(): void { throw new Error('mixin not applied'); }
   _applyFilterChanges(_changes: FilterChange[]): void { throw new Error('mixin not applied'); }
+  _removeFilters(_match: (filter: Filter) => boolean): void { throw new Error('mixin not applied'); }
   clearFilter(_column?: ColumnDef, _sign?: FilterSign): void { throw new Error('mixin not applied'); }
   showFilterSignList(_col: ColumnDef, _btn: HTMLElement, _cb: (sign: FilterSign) => void): void { throw new Error('mixin not applied'); }
   _createBooleanFilterSelect(_col: ColumnDef): HTMLElement { throw new Error('mixin not applied'); }
